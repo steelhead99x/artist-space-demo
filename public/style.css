@@ -3,11 +3,11 @@
 }
 :root {
   color-scheme: dark;
-  --paper: #111213;
+  --paper: #101011;
   --panel: #191b1d;
   --stroke: #37393b;
   --soft: #afb2b6;
-  --orange: #ff9766;
+  --orange: #ff9559;
   --mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
   font:
     16px/1.45 -apple-system,
@@ -16,7 +16,7 @@
     Arial,
     sans-serif;
   background: var(--paper);
-  color: #f7f5f0;
+  color: #f7f5ef;
 }
 body,
 h1,
@@ -123,13 +123,23 @@ header {
   gap: 19px;
 }
 .brand {
-  font-weight: 700;
-  font-size: 23px;
-  letter-spacing: -1.2px;
-  gap: 10px;
+  min-height: 44px;
 }
 .brand img {
-  width: 33px;
+  display: block;
+  height: auto;
+  width: 170px;
+}
+.cue {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  color: #d4d3d0;
+  margin-left: clamp(10px, 3vw, 56px);
+}
+.cue svg {
+  color: var(--orange);
 }
 .tag,
 .edge,
@@ -170,14 +180,14 @@ h1 {
     radial-gradient(
       circle at 69% 43%,
       #222 0 2px,
-      #ffa06e 3px 9%,
+      var(--orange) 3px 9%,
       #282019 10% 11%,
       transparent 12%
     ),
     repeating-radial-gradient(
       ellipse at 69% 43%,
       #2a1a12 0 1.8%,
-      #f69461 2.2% 3.5%,
+      var(--orange) 2.2% 3.5%,
       #291713 3.7% 5.5%
     );
   box-shadow: inset 0 0 0 1px #ffffff25;
@@ -280,7 +290,7 @@ h2 {
 }
 .map {
   isolation: isolate;
-  min-height: clamp(390px, 47vh, 560px);
+  min-height: clamp(310px, 100svh - 516px, 560px);
   flex: 1;
   background: radial-gradient(ellipse at 50% 53%, #2b201d55, #111316 69%);
   position: relative;
@@ -349,7 +359,7 @@ button.point {
   top: calc(100% + 8px);
   left: 50%;
   transform: translateX(-50%);
-  color: #f6f2ea;
+  color: #f7f5ef;
   font-size: 13px;
   font-weight: 600;
   background: #111315dd;
@@ -367,7 +377,7 @@ button.point {
   opacity: 0.55;
 }
 #seat {
-  --c: #faf7ef;
+  --c: #f7f5ef;
   background: var(--c);
   color: #191816;
   width: 48px;
@@ -669,6 +679,36 @@ dialog button.close {
   color: white;
   background: #393c40;
 }
+/* Keep the play control in reach on short laptop displays. */
+@media (min-width: 901px) and (max-height: 840px) {
+  .nav {
+    height: 62px;
+  }
+  .headline {
+    padding: 14px 0;
+  }
+  .sleeve {
+    width: 60px;
+  }
+  h1 {
+    font-size: 34px;
+  }
+  .bar,
+  .under {
+    min-height: 48px;
+  }
+  .map {
+    min-height: clamp(295px, 100svh - 430px, 410px);
+  }
+  .transport {
+    padding-block: 10px;
+  }
+}
+@media (max-width: 1000px) {
+  .cue {
+    display: none;
+  }
+}
 @media (max-width: 900px) {
   .console {
     grid-template-columns: 1fr;
@@ -712,11 +752,8 @@ dialog button.close {
   #help {
     width: 38px;
   }
-  .brand {
-    font-size: 20px;
-  }
   .brand img {
-    width: 27px;
+    width: clamp(124px, 39vw, 156px);
   }
   #air {
     min-height: 39px;
@@ -816,7 +853,20 @@ dialog button.close {
     max-width: 56%;
   }
 }
+/* Keep the soundstage large enough for touch on short screens. */
+@media (max-width: 700px) and (max-height: 750px),
+  (min-width: 701px) and (max-width: 900px) and (max-height: 940px) {
+  .transport {
+    grid-row: 1;
+  }
+  .stage {
+    grid-row: 2;
+  }
+}
 @media (max-width: 390px) {
+  #air > span:first-child {
+    display: none;
+  }
   .mode {
     display: none;
   }
@@ -849,18 +899,18 @@ dialog button.close {
 }
 .liner {
   border-bottom: 1px solid var(--stroke);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 28px 2px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6%;
+  padding: 32px 2px 22px;
 }
 .liner h2 {
   font-size: 17px;
 }
 .liner p {
-  max-width: 63ch;
-  margin-top: 5px;
+  max-width: 60ch;
+  line-height: 1.6;
+  margin-top: 7px;
   font-size: 14px;
   color: var(--soft);
 }
@@ -869,7 +919,7 @@ dialog button.close {
   font-weight: 600;
   text-decoration: none;
   font-size: 14px;
-  flex-shrink: 0;
+  width: fit-content;
   min-height: 44px;
 }
 .liner a:hover {
@@ -883,8 +933,8 @@ footer a {
     display: block;
     padding: 20px 2px 12px;
   }
-  .liner a {
-    margin-top: 5px;
+  .liner > div + div {
+    margin-top: 22px;
   }
   footer {
     margin-top: 12px;
@@ -913,7 +963,7 @@ footer a {
 .depth button[aria-pressed="true"] {
   border-color: var(--orange);
   color: var(--orange);
-  background: #ff976615;
+  background: #ff955915;
 }
 .depth button:hover {
   color: var(--paper);

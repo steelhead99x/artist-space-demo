@@ -72,6 +72,29 @@ try {
   });
   await page.goto(origin);
   const $ = (selector) => page.locator(selector);
+  assert.equal(await $(".brand img").getAttribute("alt"), "Artist Space");
+  assert.ok(await $(".brand img").evaluate((img) => img.naturalWidth > 0));
+  assert.equal(
+    await $('meta[property="og:image"]').getAttribute("content"),
+    "https://artist-space.dev/night-shift.jpg",
+  );
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [768, 800],
+    [1280, 720],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const play = await $("#play").boundingBox();
+    assert.ok(
+      play.y + play.height <= height,
+      "Play below viewport at " + width,
+    );
+    assert.ok(
+      await page.getByRole("button", { name: "How to play" }).isVisible(),
+    );
+  }
   const checks = await page.evaluate(async () => {
     const { protect } = await import("/protection.js");
     const room = crypto.randomUUID().replaceAll("-", "");

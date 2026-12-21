@@ -28,12 +28,12 @@ let requestId = 0,
   frame = 0,
   scrubbing = false,
   booting = false;
-const seat = { name: "You", color: "#faf7ef", start: [0.5, 0.64] };
+const seat = { name: "You", color: "#f7f5ef", start: [0.5, 0.64] };
 const layers = [
-  ["Drums", "#ff9869", 0.18, 0.43, 84],
-  ["Bass", "#ead27d", 0.39, 0.17, 79],
-  ["Keys", "#8cd4bd", 0.68, 0.27, 68],
-  ["Echo", "#b3a0ff", 0.85, 0.66, 66],
+  ["Drums", "#ff9559", 0.18, 0.43, 84],
+  ["Bass", "#b1e571", 0.39, 0.17, 79],
+  ["Keys", "#63d5fa", 0.68, 0.27, 68],
+  ["Echo", "#dfa4ff", 0.85, 0.66, 66],
 ].map(([name, color, x, y, level], i) => ({
   name,
   color,
@@ -145,7 +145,7 @@ function refresh() {
   $("hint").textContent = spatial
     ? {
         low: "A gentle spread. Drag a layer to place it.",
-        medium: "Move a layer closer to bring it forward.",
+        medium: "Drag a layer closer to hear it more clearly.",
         high: "Solo a layer and drag it from left to right.",
       }[depth]
     : "Spatial audio is off. Positions are saved.";
@@ -376,7 +376,7 @@ function paint(stamp = 0) {
   const count = Math.min(192, Math.floor(w / 4));
   for (let i = 0; i < count; i++) {
     const height = h * bars[Math.floor((i * bars.length) / count)];
-    c.fillStyle = i / count <= value ? "#ff9868" : "#777a7e";
+    c.fillStyle = i / count <= value ? "#ff9559" : "#777a7e";
     c.fillRect(
       (w * i) / count,
       (h - height) / 2,
@@ -384,7 +384,7 @@ function paint(stamp = 0) {
       height,
     );
   }
-  c.fillStyle = "#ff9868";
+  c.fillStyle = "#ff9559";
   c.fillRect(Math.floor(w * value), 0, 2, h);
 }
 $("position").oninput = () => {

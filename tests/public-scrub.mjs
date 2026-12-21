@@ -17,6 +17,7 @@ const assets = [
   "index.html",
   "live.js",
   "mark.svg",
+  "artist-space.svg",
   "moq.svg",
   "night-shift.jpg",
   "sitemap.xml",
@@ -167,7 +168,7 @@ function scan(dir = "") {
       const approved =
         name === "moq.svg"
           ? "c4182d4d628dd693d441869e24494a6fa23faf09dbc196713c30267cb0ac037e"
-          : "7f03fc93f3aab57c4ef2911bc5cac0dd21d9d5eb8e7628d729883e6a766698cc";
+          : "27662ab737d0020058b86ee8c42761485d338c81b26d4475fa62e76969beeca7";
       if (digest !== approved) reject(path, "unreviewed artwork");
       files.set(path, digest);
       continue;

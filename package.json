@@ -2,7 +2,7 @@
   "name": "artist-space-demo",
   "private": true,
   "version": "0.1.0",
-  "description": "A browser spatial mixer and a compact MoQ live radio example",
+  "description": "Night Shift by Artist Space, an open-source spatial audio mixer with encrypted stereo broadcasting over MoQ",
   "type": "module",
   "license": "(MIT OR Apache-2.0)",
   "scripts": {

@@ -1,8 +1,16 @@
-# Artist Space demo
+# Artist Space · Night Shift
 
-[Play the demo](https://artist-space.dev/) · [Use your own MoQ relay](RELAY.md)
+[**Play Night Shift**](https://artist-space.dev/) · [Set up a MoQ relay](RELAY.md) · [Behind the mix](https://hikd.ai/posts/artist-space-dev/) · [Artist Space rooms](https://beta.artist-space.com/community)
 
-**Night Shift** is an eight-bar dub house loop you can take apart and remix in a browser. The drums, bass, keys and echo are synthesized on your device. Play with headphones to hear the effect of moving a layer from left to right or toward your seat.
+Night Shift is an open-source spatial audio mixer that runs in your browser. Put on headphones, press **Play mix** and drag the drums from left to right. Then leave the drums in place and move your seat.
+
+[![Artist Space’s Night Shift mixer with drums, bass, keys and echo arranged around the listener](public/night-shift.jpg)](https://artist-space.dev/)
+
+Your browser synthesizes all four parts of an eight-bar dub house loop at 108 BPM. You can remix it without an account or a relay.
+
+- **Hear the room.** Solo **Drums**, choose **High** under Depth and pull the drums closer. Switch spatial audio off to compare.
+- **Bring your own sound.** Select a layer to replace it with a clip, microphone or USB instrument. Your audio stays on your device until you start a broadcast.
+- **Go live.** Send an encrypted stereo mix through your own [Media over QUIC (MoQ) relay](RELAY.md). Share the listener code privately. For live video, visit [Artist Space rooms](https://beta.artist-space.com/community).
 
 ## Run locally
 
@@ -55,4 +63,6 @@ For hosting, serve only `dist/` over HTTPS and apply the headers in `dist/_heade
 
 Choose either the [MIT License](LICENSE-MIT) or [Apache License 2.0](LICENSE-APACHE) for the original code and synthesized music. The bundled dependencies retain their [third-party notices](THIRD_PARTY.md) and [Rind adapter notices](rind/NOTICES.txt).
 
-The [MoQ wordmark](https://moq.dev/home/logo.svg) is reproduced unchanged from the official project to identify the protocol. The project license does not grant rights to third-party trademarks.
+The Artist Space name and artwork identify the project. The code and music licenses do not grant trademark rights.
+
+The [MoQ wordmark](https://moq.dev/home/logo.svg) is reproduced unchanged from the official project to identify the protocol.
