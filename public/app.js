@@ -686,6 +686,7 @@ $("connect").onclick = async () => {
     return;
   }
   const sending = mode === "send";
+  message();
   const s = (session = { controller: new AbortController(), kind: mode });
   $("setup").hidden = true;
   $("connected").hidden = false;

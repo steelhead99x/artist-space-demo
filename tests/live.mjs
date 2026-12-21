@@ -337,6 +337,21 @@ try {
     await wait(40);
   assert.equal(sockets.clients.size, 0);
   assert.deepEqual(tokenPresent, [true, true, false, true, true]);
+
+  // A relay can close a healthy session when a grant expires. The app
+  // cannot determine the cause, so give role-specific recovery advice.
+  nextIsHost = true;
+  await connect(host, "Broadcasting");
+  assert.equal(sockets.clients.size, 1);
+  for (const socket of sockets.clients) socket.close();
+  await host.waitForFunction(
+    () => document.querySelector("#status").textContent === "Local session",
+    null,
+    { timeout: 5000 },
+  );
+  assert.match(await host.textContent("#castError"), /new publish token/);
+  assert.equal(await host.inputValue("#room"), uiRoom);
+  assert.equal(await host.inputValue("#token"), "");
   assert.deepEqual(failures, []);
   console.log(
     "Local MoQ stereo, live controls, disconnect and abort cleanup passed",

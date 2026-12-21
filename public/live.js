@@ -164,9 +164,12 @@ async function start(options, sending) {
     }
     const transport =
       connection.transport === "webtransport" ? "WebTransport" : "WebSocket";
-    connection.closed.then(() =>
-      ended("Relay disconnected. Reconnect to resume."),
-    );
+    const lostConnection = token
+      ? "Relay disconnected. If your token expired, get a new " +
+        (sending ? "publish" : "subscribe") +
+        " token before reconnecting."
+      : "Relay disconnected. Reconnect to resume.";
+    connection.closed.then(() => ended(lostConnection));
     connection.draining.then(() =>
       ended("The relay is restarting. Reconnect to resume."),
     );
