@@ -21,6 +21,9 @@ export const siteFiles = [
   "app.js",
   "icons.js",
   "scene.js",
+  "spatial.js",
+  "clip.js",
+  "import.js",
   "capture.js",
   "live.js",
 ];
@@ -31,7 +34,7 @@ const read = (file) => readFileSync(root + file, "utf8");
 function notices(inputs) {
   const libs = new Set();
   for (const file of Object.keys(inputs)) {
-    if (file === "public/live.js") continue;
+    if (file === "public/live.js" || file === "public/packet.js") continue;
     const name = file.match(/^node_modules\/((?:@[^/]+\/)?[^/]+)\//)?.[1];
     if (!name || file.includes("/node_modules/"))
       throw new Error("Review new bundle input " + file);

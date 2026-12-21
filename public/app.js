@@ -1,3 +1,6 @@
+import { readLoop } from "./import.js";
+let reading;
+import { spatialLayer } from "./spatial.js";
 import { icon } from "./icons.js";
 import { stage, surface } from "./scene.js";
 import { makeLoops, bpm } from "./music.js";
@@ -101,8 +104,22 @@ for (const t of layers) {
   $("tracks").append(row);
 }
 const draw = stage(layers, seat, refresh);
+let depth = "medium";
+const depthChoices = document.querySelectorAll("[data-depth]");
+for (const button of depthChoices)
+  button.onclick = () => {
+    depth = button.dataset.depth;
+    $("spatial").checked = true;
+    refresh();
+  };
 function refresh() {
   const spatial = $("spatial").checked;
+  for (const button of depthChoices) {
+    button.setAttribute(
+      "aria-pressed",
+      spatial && button.dataset.depth === depth,
+    );
+  }
   const solo = layers.some((t) => t.solo);
   for (const t of layers) {
     const muted = t.mute || (solo && !t.solo);
@@ -116,25 +133,20 @@ function refresh() {
     t.input.textContent = label + "  ▾";
     t.patch.setAttribute("aria-label", "Change " + t.name + " input, " + label);
     if (!context) continue;
-    const dx = t.x - seat.x,
-      dy = t.y - seat.y;
-    const distance = spatial ? Math.hypot(dx, dy) : 0;
-    const at = context.currentTime;
-    t.gain.gain.setTargetAtTime(
-      muted ? 0 : t.level / 100 / (1 + distance * 0.68),
-      at,
-      0.018,
-    );
-    t.pan.pan.setTargetAtTime(spatial ? Math.tanh(dx * 3.6) : 0, at, 0.025);
-    t.tone.frequency.setTargetAtTime(
-      Math.min(21000, context.sampleRate * 0.48) / (1 + distance * 1.5),
-      at,
-      0.028,
+    t.position(
+      t.x - seat.x,
+      t.y - seat.y,
+      spatial ? depth : "off",
+      muted ? 0 : t.level / 100,
     );
   }
   draw();
   $("hint").textContent = spatial
-    ? "Drag a layer or move your seat to change the mix."
+    ? {
+        low: "A gentle spread. Drag a layer to place it.",
+        medium: "Move a layer closer to bring it forward.",
+        high: "Solo a layer and drag it from left to right.",
+      }[depth]
     : "Spatial audio is off. Positions are saved.";
 }
 $("spatial").onchange = refresh;
@@ -144,6 +156,7 @@ $("reset").onclick = () => {
     t.solo = t.mute = false;
   }
   for (const p of points) [p.x, p.y] = p.start;
+  depth = "medium";
   $("spatial").checked = true;
   refresh();
 };
@@ -194,11 +207,7 @@ async function ready() {
       t.original = t.buffer = buffers[t.index];
       t.gain = ctx.createGain();
       t.gain.gain.value = 0;
-      t.pan = ctx.createStereoPanner();
-      t.tone = ctx.createBiquadFilter();
-      t.tone.type = "lowpass";
-      t.tone.Q.value = -3;
-      t.gain.connect(t.tone).connect(t.pan).connect(master);
+      t.position = spatialLayer(ctx, t.gain, master);
     }
     level();
     refresh();
@@ -267,6 +276,7 @@ function updatePlayer() {
   $("tracks").inert = live;
   $("points").inert = live;
   for (const el of [$("reset"), $("center"), $("spatial")]) el.disabled = live;
+  for (const button of depthChoices) button.disabled = live;
   if (live)
     $("hint").textContent =
       "Listening to a stereo broadcast. Local layers are paused.";
@@ -444,6 +454,7 @@ async function inputDialog(t) {
 }
 $("source").onclose = () => {
   active = null;
+  reading?.abort();
   requestId++;
   $("file").value = "";
 };
@@ -499,10 +510,23 @@ $("file").onchange = async () => {
       $("inputError").textContent = "Choose a clip up to two minutes long.";
       return;
     }
-    const clip = await context.decodeAudioData(await f.arrayBuffer());
+    reading = new AbortController();
+    const clip = await readLoop(
+      context,
+      f,
+      length,
+      duration,
+      reading.signal,
+      (seconds) => {
+        if (id === requestId)
+          $("inputError").textContent = seconds
+            ? "Preparing eight bars · " + seconds + "s left. Close to cancel."
+            : "Finishing the loop…";
+      },
+    );
     if (id !== requestId || active !== t || !$("source").open) return;
-    if (!clip.length || clip.duration > 120 || clip.numberOfChannels > 2)
-      throw Error();
+    if (clip.numberOfChannels > 2) throw RangeError();
+    if (!clip.length || clip.duration > 120) throw Error();
     const n = Math.round(context.sampleRate * length),
       buf = context.createBuffer(clip.numberOfChannels, n, context.sampleRate);
     for (let i = 0; i < buf.numberOfChannels; i++) {
@@ -517,10 +541,12 @@ $("file").onchange = async () => {
     }
     replace(t, buf, f.name);
     $("source").close();
-  } catch {
+  } catch (error) {
     if (id === requestId)
       $("inputError").textContent =
-        "This file couldn’t be decoded. Try a short stereo WAV or MP3.";
+        error instanceof RangeError
+          ? "Choose mono or stereo audio."
+          : "This file couldn’t be decoded. Try a short stereo WAV or MP3.";
   } finally {
     if (id === requestId) {
       $("browse").disabled = false;
@@ -600,11 +626,13 @@ function setMode(next) {
   $("token").value = "";
   $("castError").textContent = $("copyState").textContent = "";
   $("connect").textContent = send ? "Start broadcast" : "Start listening";
-  $("disclosure").textContent = send
-    ? "The relay receives the entire mix" +
-      (currentMic ? ", including your connected input" : "") +
-      ". Others may discover it. Audio is not end-to-end encrypted."
-    : "Listening pauses your local mix and releases any open microphone. Use the host’s relay and room ID.";
+  $("disclosure").textContent =
+    (send
+      ? "The relay receives the entire mix" +
+        (currentMic ? ", including your connected input" : "") +
+        ". Others may discover it. Audio is not end-to-end encrypted."
+      : "Listening pauses your local mix and releases any open microphone. Use the host’s relay and room ID.") +
+    " Allow up to 691 MB per hour for audio, plus network overhead.";
 }
 $("send").onclick = () => setMode("send");
 $("receive").onclick = () => setMode("receive");
@@ -738,6 +766,7 @@ $("connect").onclick = async () => {
   }
 };
 window.addEventListener("pagehide", () => {
+  reading?.abort();
   requestId++;
   disconnect();
   pause();

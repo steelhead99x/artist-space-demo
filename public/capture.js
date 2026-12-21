@@ -13,14 +13,21 @@ class Capture extends AudioWorkletProcessor {
     this.running = true;
     this.packet = new DataView(new ArrayBuffer(packetBytes));
     this.offset = 0;
-    this.port.onmessage = () => {
+    this.port.onmessage = ({ data }) => {
+      if (data) {
+        this.media = data;
+        this.pending = 0;
+        data.onmessage = () => this.pending--;
+        return;
+      }
+      this.media?.close();
       this.running = false;
     };
   }
 
   process([channels]) {
     if (!this.running) return false;
-    if (!channels.length) return true;
+    if (!this.media || !channels.length) return true;
     const [left, right = left] = channels;
     for (let i = 0; i < left.length; i++) {
       this.packet.setInt16(this.offset, pcm(left[i]), true);
@@ -28,8 +35,13 @@ class Capture extends AudioWorkletProcessor {
       this.offset += 4;
       if (this.offset === packetBytes) {
         const { buffer } = this.packet;
-        this.port.postMessage({ buffer, end: currentFrame + i + 1 }, [buffer]);
-        this.packet = new DataView(new ArrayBuffer(packetBytes));
+        if (this.pending < 12) {
+          this.pending++;
+          this.media.postMessage({ buffer, end: currentFrame + i + 1 }, [
+            buffer,
+          ]);
+          this.packet = new DataView(new ArrayBuffer(packetBytes));
+        }
         this.offset = 0;
       }
     }
@@ -45,7 +57,16 @@ class Playout extends AudioWorkletProcessor {
     this.running = true;
     this.playing = false;
     this.offset = 0;
-    this.port.onmessage = ({ data }) => {
+    this.port.onmessage = ({ data: media }) => {
+      if (media) {
+        this.media = media;
+        media.onmessage = receive;
+      } else {
+        this.media?.close();
+        receive({ data: null });
+      }
+    };
+    const receive = ({ data }) => {
       if (data === null) {
         this.running = false;
         this.queue.length = 0;

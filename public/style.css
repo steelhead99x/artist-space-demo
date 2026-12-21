@@ -890,3 +890,48 @@ footer a {
     margin-top: 12px;
   }
 }
+.depth {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 20px;
+  border-top: 1px solid var(--stroke);
+  font-size: 14px;
+}
+.depth span {
+  margin-right: auto;
+  font-weight: 600;
+}
+.depth button {
+  min-width: 76px;
+  min-height: 42px;
+  color: var(--soft);
+  font-size: 13px;
+  padding: 0 13px;
+  background: transparent;
+}
+.depth button[aria-pressed="true"] {
+  border-color: var(--orange);
+  color: var(--orange);
+  background: #ff976615;
+}
+.depth button:hover {
+  color: var(--paper);
+  background: var(--orange);
+}
+@media (max-width: 520px) {
+  .depth {
+    padding: 7px 12px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .depth button {
+    min-width: 0;
+    flex: 1;
+    padding: 0 5px;
+    font-size: 12px;
+  }
+  .depth span {
+    margin-right: 5px;
+  }
+}

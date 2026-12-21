@@ -22,6 +22,9 @@ const assets = [
   "robots.txt",
   "music.js",
   "scene.js",
+  "spatial.js",
+  "clip.js",
+  "import.js",
   "style.css",
 ];
 const manifests = [
@@ -42,6 +45,7 @@ const allowed = new Set([
   "README.md",
   "SECURITY.md",
   "CONTRIBUTING.md",
+  "public/packet.js",
   "tests/music.mjs",
   "tests/token.mjs",
   "tests/live.mjs",

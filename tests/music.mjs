@@ -1,6 +1,7 @@
 // Run with Node.js 22 or later. This small AudioBuffer stand-in keeps the
 // synthesis checks independent of real hardware and the browser test suite.
 import assert from "node:assert/strict";
+import { pack, unpack } from "../public/packet.js";
 import { bpm, makeLoops } from "../public/music.js";
 
 function render(sampleRate) {
@@ -40,6 +41,26 @@ function measure(data) {
   return { peak, rms };
 }
 
+function roundTrip(data) {
+  const bytes = pack(data.buffer);
+  assert.deepEqual(new Int16Array(unpack(bytes)), data);
+  return bytes.length;
+}
+assert.equal(roundTrip(new Int16Array(1920)), 60);
+let seed = 123;
+const noise = Int16Array.from(
+  { length: 1920 },
+  () => (seed = Math.imul(1664525, seed) + 1013904223) >>> 16,
+);
+noise.set([-32768, 32767]);
+assert.equal(roundTrip(noise), 3840);
+for (const bad of [
+  new Uint8Array(59),
+  new Uint8Array(61),
+  new Uint8Array(3841),
+  Uint8Array.of(17),
+])
+  assert.throws(() => unpack(bad));
 assert.equal(bpm, 108);
 for (const rate of [44100, 48000, 96000, 192000]) {
   const parts = render(rate);
@@ -47,6 +68,23 @@ for (const rate of [44100, 48000, 96000, 192000]) {
   for (const track of parts) {
     measure(track);
     for (let i = 0; i < track.length; i++) sum[i] += track[i];
+  }
+  if (rate === 48000) {
+    let size = 0,
+      n = 0;
+    for (let i = 0; i + 960 <= sum.length; i += 960) {
+      size += roundTrip(
+        Int16Array.from({ length: 1920 }, (_, j) =>
+          Math.round(sum[i + (j >> 1)] * 32767),
+        ),
+      );
+      n++;
+    }
+    assert(size < n * 3840);
+    console.log(
+      "Unity mono mix duplicated to stereo, MB/hour",
+      ((size / n) * 50 * 3600) / 1e6,
+    );
   }
   const { peak, rms } = measure(sum);
   console.log(rate, "Hz device, unity mix", { peak, rms });

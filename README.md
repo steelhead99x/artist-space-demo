@@ -17,7 +17,7 @@ npm start
 Open [the local demo](http://127.0.0.1:4179/) and press **Play mix**. The server listens on this computer only. After editing the source, rebuild and restart the server.
 
 - **Move a layer** by dragging its marker. With a keyboard, use Tab and the arrow keys. Shift moves farther and Home restores the marker.
-- **Change a sound** by selecting its name under Layers. Choose a mono or stereo clip up to two minutes and 20 MB. The first eight bars at 108 BPM play on repeat. Shorter clips repeat to fill the loop. Support depends on the browser’s audio decoder.
+- **Change a sound** by selecting its name under Layers. Choose a mono or stereo clip up to two minutes and 20 MB. The first eight bars at 108 BPM play on repeat. Shorter clips repeat to fill the loop. Long compressed files prepare in real time for about 18 seconds. Close the input dialog to cancel. Support depends on the browser’s audio decoder.
 - **Use an interface** by connecting it before opening the input picker. Choose the USB input or system default, wear headphones and select **Connect input and play**. Some browsers only reveal device names after permission. One input can be open at a time. Pause releases it.
 - **Reset mix** restores positions and layer controls. To undo an input change, choose **Restore original loop** on that layer.
 
@@ -31,7 +31,7 @@ Local playback needs no relay or account. To broadcast, provide a trusted HTTPS 
 
 The relay receives the audible mix, including any active microphone or USB input. Room IDs alone do not provide access control. The relay can read the stream and other users may discover it. There is no end-to-end encryption. Source files stay in the browser.
 
-The two ends use the same custom MoQ track, with 20 ms packets of 48 kHz stereo PCM16. Use this demo on both ends. Expect about 1.54 Mbps, or 691 MB per listening hour per listener, before transport overhead. Check relay limits and costs first. WebTransport is preferred where available. Use a relay with secure WebSocket support for browsers without WebTransport.
+The two ends use the same custom MoQ track, with 20 ms packets of 48 kHz stereo PCM16. Use this demo on both ends. The demo compresses each packet losslessly. The synthesized unity mix duplicated to stereo measured about 391 MB per listener-hour. Budget up to 1.536 Mbps (691 MB/hour) for noise or legacy PCM, plus transport overhead. The mix and relay determine actual traffic. Check relay limits and costs first. WebTransport is preferred where available. Use a relay with secure WebSocket support for browsers without WebTransport.
 
 ## Test and review
 

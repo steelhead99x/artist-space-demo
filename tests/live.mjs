@@ -153,6 +153,8 @@ try {
   });
   // Resolve the announced path and proxy frames through a fresh route.
   // Give this a deadline in case the host failed before announcing.
+  let frames = 0,
+    bytes = 0;
   async function forward(room) {
     const { prefix } = await Promise.race([
       announcements.next(),
@@ -164,7 +166,7 @@ try {
     const upstreamRequest = hub.request(prefix);
     const from = await upstreamRequest.broadcast();
     const route = upstream.route(prefix, { hidden: true });
-    const name = "pcm-s16le-48000-stereo-20ms";
+    const name = "pcm-delta-v1-48000-stereo-20ms";
     const sink = route.broadcast.createTrack(name, {
       timescale: Time.Timescale.MILLI,
       maxAge: Clock.Duration.millis(250),
@@ -191,9 +193,13 @@ try {
         for (;;) {
           const frame = await reader.readFrame();
           if (!frame) break;
-          assert.equal(frame.payload.byteLength, 3840);
+          assert(
+            frame.payload.byteLength > 0 && frame.payload.byteLength <= 3840,
+          );
           sink.writeFrame(frame);
           delivered++;
+          frames++;
+          bytes += frame.payload.byteLength;
         }
       } catch (error) {
         if (!delivered || error instanceof assert.AssertionError)
@@ -252,6 +258,40 @@ try {
   for (const page of [host, guest]) {
     assert.match(await page.evaluate(() => events.at(-1)), /WebSocket/);
   }
+  const start = frames;
+  const busy = Promise.all(
+    [host, guest].map((p) =>
+      p.evaluate(() => {
+        const end = performance.now() + 550;
+        while (performance.now() < end) {}
+      }),
+    ),
+  );
+  await wait(440);
+  console.log("Stereo packets while both pages busy:", frames - start);
+  const during = frames - start;
+  await busy;
+  // WebKit can suspend socket callbacks during a synchronous page stall.
+  // Check the decoded signal recovers as well as normal UI responsiveness.
+  if (!process.env.WEBKIT) assert(during >= 10);
+  assert(bytes < frames * 3840);
+  const recovered = frames;
+  await Promise.all(
+    [host, guest].map((p) =>
+      p.evaluate(async () => {
+        for (let i = 0; i < 35; i++) {
+          document.querySelectorAll("[data-depth]")[i % 3].click();
+          await new Promise((resolve) => setTimeout(resolve, 16));
+        }
+      }),
+    ),
+  );
+  assert(frames - recovered >= 12);
+  await guest.waitForFunction(
+    () => measure()[0][0] > 0.15 && measure()[1][1] > 0.15,
+    null,
+    { timeout: 4000 },
+  );
   await host.evaluate(() => {
     control.abort();
     stopSending();

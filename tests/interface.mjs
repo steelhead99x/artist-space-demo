@@ -72,6 +72,43 @@ try {
   });
   await page.goto(origin);
   const $ = (selector) => page.locator(selector);
+  const levels = await page.evaluate(async () => {
+    const { spatialLayer } = await import("/spatial.js");
+    async function render(x, y, depth) {
+      const ctx = new OfflineAudioContext(2, 9600, 48000);
+      const tone = ctx.createOscillator();
+      const input = tone.connect(ctx.createGain());
+      spatialLayer(ctx, input, ctx.destination)(x, y, depth, 0.15);
+      tone.start();
+      const result = await ctx.startRendering();
+      return [0, 1].map(
+        (i) =>
+          10 *
+          Math.log10(
+            result
+              .getChannelData(i)
+              .slice(2400)
+              .reduce((s, v) => s + v * v, 0) / 7200,
+          ),
+      );
+    }
+    const results = [];
+    for (const depth of ["off", "low", "medium", "high"]) {
+      const [l, r] = await render(-0.38, 0, depth);
+      const [a, b] = await render(0.38, 0, depth);
+      const [near] = await render(0, 0.06, depth);
+      const [far] = await render(0, 0.76, depth);
+      results.push([l - r, b - a, near - far]);
+    }
+    return results;
+  });
+  console.log("Left, right and distance contrast (dB)", levels);
+  for (const db of levels[0]) assert(Math.abs(db) < 0.05);
+  for (let i = 1; i <= 3; i++) {
+    assert(levels[i][0] > [0, 4, 8, 13][i]);
+    assert(Math.abs(levels[i][1] - levels[i][0]) < 0.05);
+    assert(levels[i][2] > levels[i - 1][2] + 1.5);
+  }
   const drums = $(".patch").first();
   const fits = async (selector, width) => {
     const excess = await $(selector).evaluate(
@@ -134,12 +171,23 @@ try {
   assert.equal(await mute.getAttribute("aria-pressed"), "true");
   await $('[aria-label="Solo Bass"]').click();
   assert.equal(await $(".off.point").count(), 3);
+  for (const name of ["low", "medium", "high"]) {
+    await $("#spatial").uncheck();
+    const choice = $('[data-depth="' + name + '"]');
+    await choice.click();
+    assert.equal(await choice.getAttribute("aria-pressed"), "true");
+    assert(await $("#spatial").isChecked());
+  }
   await $("#spatial").uncheck();
   await $('[aria-label="Drums level"]').press("Home");
   assert.equal(await $(".level").first().textContent(), "0%");
   await $("#reset").click();
   assert.equal(await $(".level").first().textContent(), "84%");
   assert.equal(await $("#spatial").isChecked(), true);
+  assert.equal(
+    await $('[data-depth="medium"]').getAttribute("aria-pressed"),
+    "true",
+  );
   assert.equal(await $(".off.point").count(), 0);
   await $("#sound").click();
   assert.equal(await $("#sound").getAttribute("aria-label"), "Unmute monitor");
@@ -159,6 +207,23 @@ try {
   await page.getByText(/couldn’t be decoded/).waitFor();
   await file(tone(121));
   await page.getByText(/Choose a clip up to two minutes/).waitFor();
+  const multi = tone(6);
+  multi.writeUInt16LE(6, 22);
+  multi.writeUInt32LE(96000, 28);
+  multi.writeUInt16LE(12, 32);
+  await file(multi);
+  await page.getByText("Choose mono or stereo audio.").waitFor();
+  await page.evaluate(() => {
+    const decode = AudioContext.prototype.decodeAudioData;
+    AudioContext.prototype.decodeAudioData = function (buffer, ...args) {
+      window.bytesDecoded = buffer.byteLength;
+      return decode.call(this, buffer, ...args);
+    };
+  });
+  await file(tone(90));
+  await $("#source").waitFor({ state: "hidden" });
+  assert((await page.evaluate(() => bytesDecoded)) < 19 * 16000);
+  await drums.click();
   await file(tone(1));
   await $("#source").waitFor({ state: "hidden" });
   assert.match(await drums.innerText(), /clip.wav/);

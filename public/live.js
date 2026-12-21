@@ -1,8 +1,10 @@
+import { pack, unpack } from "./packet.js";
 import { Clock, Connection, Origin, Path, Time } from "@moq/net";
 
 // Relays can read the audio and announce the room path. A random address
 // avoids accidental collisions. Access control belongs to the relay.
-const trackName = "pcm-s16le-48000-stereo-20ms";
+const trackName = "pcm-delta-v1-48000-stereo-20ms";
+const legacyName = "pcm-s16le-48000-stereo-20ms";
 const modules = new WeakMap();
 
 function loadProcessors(context) {
@@ -78,9 +80,106 @@ async function start(options, sending) {
       "Use a temporary access token and your project relay. Never enter a signing key.",
     );
   }
+  // Send the worklet's media directly to a dedicated worker. The page
+  // handles control messages only, even when dragging or importing files.
+  onStatus?.("Preparing stereo audio…");
+  const worker = new Worker(import.meta.url, { type: "module" });
+  return new Promise((resolve, reject) => {
+    let node,
+      ready = false,
+      stopped = false;
+    const timer = setTimeout(
+      () => finish("Live setup timed out. Check the relay and room."),
+      32000,
+    );
+    function stop() {
+      if (stopped) return;
+      stopped = true;
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+      if (node) {
+        node.onprocessorerror = null;
+        node.port.postMessage(null);
+        node.port.close();
+        if (sending)
+          try {
+            source.disconnect(node);
+          } catch {}
+        node.disconnect();
+      }
+      worker.postMessage(null);
+      setTimeout(() => worker.terminate(), 1000);
+    }
+    function finish(reason) {
+      if (stopped) return;
+      stop();
+      if (ready) onEnd?.(reason);
+      else reject(signal.aborted ? signal.reason : Error(reason));
+    }
+    const abort = () => (ready ? stop() : finish("Cancelled"));
+    signal.addEventListener("abort", abort, { once: true });
+    worker.onerror = () =>
+      finish("The live audio worker stopped. Reconnect to resume.");
+    worker.onmessage = ({ data }) => {
+      if (stopped) return;
+      if (data.end) return finish(data.end);
+      if (data.status) onStatus?.(data.status);
+      if (data.ready) {
+        clearTimeout(timer);
+        if (sending) {
+          source.connect(node);
+          node.connect(context.destination);
+        }
+        ready = true;
+        resolve(stop);
+      }
+    };
+    loadProcessors(context)
+      .then(() => {
+        if (stopped) return;
+        node = new AudioWorkletNode(
+          context,
+          sending ? "artsp-capture" : "artsp-playout",
+          {
+            numberOfInputs: sending ? 1 : 0,
+            outputChannelCount: [2],
+            channelCount: 2,
+            channelCountMode: "explicit",
+          },
+        );
+        node.onprocessorerror = () =>
+          finish("Audio processing stopped. Reconnect to resume.");
+        const { port1, port2 } = new MessageChannel();
+        node.port.postMessage(port1, [port1]);
+        if (!sending) node.connect(destination);
+        worker.postMessage(
+          { sending, room, url: url.href, token, port: port2 },
+          [port2],
+        );
+      })
+      .catch(() => finish("Couldn’t start the stereo processor."));
+  });
+}
+
+if (typeof document === "undefined" && typeof self !== "undefined") {
+  const control = new AbortController();
+  self.onmessage = ({ data }) => {
+    if (!data) {
+      control.abort();
+      return;
+    }
+    stream(data, control.signal).catch((error) =>
+      self.postMessage({ end: error.message }),
+    );
+  };
+}
+async function stream({ sending, room, url: address, token, port }, signal) {
+  const url = relayUrl(address);
   const path = Path.from("spatial-demo", room);
+  const onStatus = (status) => self.postMessage({ status });
+  const onEnd = (end) => self.postMessage({ end });
   const origin = new Origin.Producer();
-  let connection, route, request, broadcast, reader, node, timer;
+  let connection, route, request, broadcast, reader, timer;
   let stopped = false;
   let ready = false;
 
@@ -89,21 +188,7 @@ async function start(options, sending) {
     stopped = true;
     clearTimeout(timer);
     signal.removeEventListener("abort", stop);
-    if (node) {
-      node.onprocessorerror = null;
-      node.port.onmessage = null;
-      node.port.postMessage(null);
-      node.port.close();
-      if (sending) {
-        // Never disconnect the rest of the caller's mixer.
-        try {
-          source.disconnect(node);
-        } catch {
-          /* Already detached. */
-        }
-      }
-      node.disconnect();
-    }
+    port.close();
     reader?.close();
     broadcast?.close();
     request?.close();
@@ -124,26 +209,8 @@ async function start(options, sending) {
   }
 
   signal.addEventListener("abort", stop, { once: true });
-  let issue =
-    "Couldn’t load the audio processor. Check your connection and retry.";
+  let issue;
   try {
-    onStatus?.("Preparing stereo audio…");
-    // addModule does not accept an AbortSignal. Bound the UI wait even
-    // if the worklet download is stalled when the user cancels.
-    let cancelLoad;
-    const interrupted = new Promise((_, reject) => {
-      cancelLoad = () => reject(Error(issue));
-    });
-    signal.addEventListener("abort", cancelLoad, { once: true });
-    timer = setTimeout(cancelLoad, 12000);
-    try {
-      signal.throwIfAborted();
-      await Promise.race([loadProcessors(context), interrupted]);
-    } finally {
-      signal.removeEventListener("abort", cancelLoad);
-      clearTimeout(timer);
-    }
-    signal.throwIfAborted();
     issue = token
       ? "Couldn’t connect. Check the relay address, token expiry and room permissions."
       : "Couldn’t connect to the relay. Check its address and try again.";
@@ -173,45 +240,31 @@ async function start(options, sending) {
     connection.draining.then(() =>
       ended("The relay is restarting. Reconnect to resume."),
     );
-    issue = "Couldn’t start stereo audio. Try again in a current browser.";
-    node = new AudioWorkletNode(
-      context,
-      sending ? "artsp-capture" : "artsp-playout",
-      {
-        numberOfInputs: sending ? 1 : 0,
-        outputChannelCount: [2],
-        channelCount: 2,
-        channelCountMode: "explicit",
-      },
-    );
-    node.onprocessorerror = () =>
-      ended("The audio processor stopped. Reconnect to resume.");
-
     if (sending) {
       route = origin.route(path, { hidden: true });
-      const track = route.broadcast.createTrack(trackName, {
-        timescale: Time.Timescale.MILLI,
-        maxAge: Clock.Duration.millis(250),
+      const outputs = [trackName, legacyName].map((name) => {
+        const track = route.broadcast.createTrack(name, {
+          timescale: Time.Timescale.MILLI,
+          maxAge: Clock.Duration.millis(250),
+        });
+        return { track, wanted: track.demand().wanted, name };
       });
-      const { wanted } = track.demand();
-      node.port.onmessage = ({ data: { buffer, end } }) => {
-        if (
-          stopped ||
-          !wanted.peek() ||
-          context.currentTime - end / 48000 > 0.25
-        )
-          return;
+      port.onmessage = ({ data: { buffer, end } }) => {
+        if (stopped) return;
+        port.postMessage(1);
         try {
-          track.writeFrame({
-            timestamp: Time.Timestamp.fromMillis(Math.floor(end / 48)),
-            payload: new Uint8Array(buffer),
-          });
+          for (const { track, wanted, name } of outputs) {
+            if (!wanted.peek()) continue;
+            track.writeFrame({
+              timestamp: Time.Timestamp.fromMillis(Math.floor(end / 48)),
+              payload:
+                name === trackName ? pack(buffer) : new Uint8Array(buffer),
+            });
+          }
         } catch {
-          ended("The stream stopped. Connect again to resume.");
+          ended("The stream stopped. Reconnect to resume.");
         }
       };
-      source.connect(node);
-      node.connect(context.destination);
       route.announce();
       onStatus?.("Sharing live stereo over " + transport + ".");
     } else {
@@ -235,25 +288,32 @@ async function start(options, sending) {
       }
       if (!broadcast || stopped) throw Error(issue);
       request.active.changed(() => ended("The host stopped sharing."));
-      reader = broadcast
-        .track(trackName)
-        .subscribe({
-          ranges: [
-            {
-              start: {
-                live: {
-                  min: Clock.Duration.millis(100),
-                  max: Clock.Duration.millis(240),
+      const subscribe = (name) =>
+        broadcast
+          .track(name)
+          .subscribe({
+            ranges: [
+              {
+                start: {
+                  live: {
+                    min: Clock.Duration.millis(100),
+                    max: Clock.Duration.millis(240),
+                  },
                 },
               },
-            },
-          ],
-        })
-        .ordered();
-      const first = await reader.readFrame();
+            ],
+          })
+          .ordered();
+      reader = subscribe(trackName);
+      let first = await reader.readFrame().catch(() => undefined);
+      if (!first && !stopped) {
+        reader.close();
+        reader = subscribe(legacyName);
+        first = await reader.readFrame();
+      }
       if (!first || stopped) throw Error(issue);
       clearTimeout(timer);
-      node.connect(destination);
+
       let lastFrame = performance.now();
       const checkAudio = () => {
         if (performance.now() - lastFrame >= 8000) {
@@ -264,13 +324,9 @@ async function start(options, sending) {
       };
       timer = setTimeout(checkAudio, 2000);
       const deliver = ({ payload }) => {
-        if (payload.byteLength !== 3840)
-          throw Error("Unexpected audio format.");
+        const buffer = unpack(payload);
         lastFrame = performance.now();
-        // MoQ can share the original frame with other readers. Transfer a copy.
-        if (context.state !== "running") return;
-        const bytes = payload.slice();
-        node.port.postMessage(bytes.buffer, [bytes.buffer]);
+        port.postMessage(buffer, [buffer]);
       };
       deliver(first);
       onStatus?.("Receiving live stereo over " + transport + ".");
@@ -288,7 +344,7 @@ async function start(options, sending) {
     }
     signal.throwIfAborted();
     ready = true;
-    return stop;
+    self.postMessage({ ready: true });
   } catch {
     stop();
     signal.throwIfAborted();

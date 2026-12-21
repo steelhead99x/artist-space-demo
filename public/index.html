@@ -93,6 +93,12 @@
             ><span class="edge east">R</span>
             <div id="points"></div>
           </div>
+          <div class="depth" role="group" aria-label="Spatial depth">
+            <span>Depth</span>
+            <button data-depth="low" aria-pressed="false">Low</button>
+            <button data-depth="medium" aria-pressed="true">Medium</button>
+            <button data-depth="high" aria-pressed="false">High</button>
+          </div>
           <div class="under">
             <span id="hint"
               >Drag a layer or move your seat to change the mix.</span
@@ -182,7 +188,9 @@
       <p>
         Press <b>Play mix</b>. Drag the colored instruments left or right to
         pan. Bring them closer to your headphones for a louder, clearer sound.
-        Move the headphones to change your seat.
+        Move the headphones to change your seat. For a quick test, solo Drums,
+        choose High and drag the drum across your seat. Switch spatial audio off
+        to compare.
       </p>
       <p>
         Use <b>Mute</b> or <b>Solo</b> to isolate layers. Select a layer’s input
@@ -217,7 +225,8 @@
       />
       <p>
         Choose a mono or stereo clip up to 2 minutes and 20 MB. The first 8 bars
-        at 108 BPM will loop. Shorter files repeat within those bars.
+        at 108 BPM will loop. Longer compressed clips take about 18 seconds to
+        prepare.
       </p>
       <label
         >Microphone or USB input<select id="devices">
@@ -286,7 +295,8 @@
         <p id="disclosure">
           This sends your audible layers, including any connected input, to the
           relay. Others may discover the stream. Audio is not end-to-end
-          encrypted.
+          encrypted. Allow up to 691 MB per hour for audio, plus network
+          overhead.
         </p>
         <button id="connect" class="accent">Start broadcast</button>
       </div>
