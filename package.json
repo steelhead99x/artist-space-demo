@@ -6,7 +6,7 @@
   "type": "module",
   "license": "(MIT OR Apache-2.0)",
   "scripts": {
-    "build": "node build.mjs",
+    "build": "bash rind/build.sh && node build.mjs",
     "start": "node serve.mjs",
     "test": "npm run build && node tests/public-scrub.mjs && node tests/music.mjs && node tests/token.mjs && node tests/live.mjs && node tests/interface.mjs"
   },

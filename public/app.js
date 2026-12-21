@@ -1,3 +1,4 @@
+import { relayUrl, parseCode } from "./protection.js";
 import { readLoop } from "./import.js";
 let reading;
 import { spatialLayer } from "./spatial.js";
@@ -613,26 +614,27 @@ $("mic").onclick = async () => {
   }
 };
 const roomId = () => crypto.randomUUID().replaceAll("-", "");
-let ownRoom = roomId(),
-  joinRoom = "";
+const ownRoom = roomId();
 function setMode(next) {
-  if (mode === "receive") joinRoom = $("room").value;
   mode = next;
+  $("code").value = "";
   const send = next === "send";
   $("send").setAttribute("aria-pressed", send);
   $("receive").setAttribute("aria-pressed", !send);
-  $("room").value = send ? ownRoom : joinRoom;
-  $("room").readOnly = send;
+  $("room").value = ownRoom;
+  $("room").readOnly = true;
+  $("hostRoom").hidden = !send;
+  $("listener").hidden = send;
   $("token").value = "";
   $("castError").textContent = $("copyState").textContent = "";
   $("connect").textContent = send ? "Start broadcast" : "Start listening";
   $("disclosure").textContent =
     (send
-      ? "The relay receives the entire mix" +
+      ? "Rind encrypts your mix" +
         (currentMic ? ", including your connected input" : "") +
-        ". Others may discover it. Audio is not end-to-end encrypted."
-      : "Listening pauses your local mix and releases any open microphone. Use the host’s relay and room ID.") +
-    " Allow up to 691 MB per hour for audio, plus network overhead.";
+        ". Share the listener code after you start. Monitor mute only affects you."
+      : "Rind checks and opens the host’s mix here. Listening pauses your loops and releases your microphone.") +
+    " Allow up to 711 MB per hour plus transport overhead.";
 }
 $("send").onclick = () => setMode("send");
 $("receive").onclick = () => setMode("receive");
@@ -642,20 +644,37 @@ $("air").onclick = () => {
 };
 $("broadcast").onclose = () => {
   $("token").value = "";
-  $("copyState").textContent = "";
+  $("copyState").textContent = $("code").value = $("manualCode").value = "";
+  $("manualCopy").hidden = true;
 };
-async function copy() {
+async function copy(code = false) {
+  const current = session;
+  const value = code ? current?.listenerCode : ownRoom;
+  if (!value) return;
   try {
-    await navigator.clipboard.writeText($("room").value);
-    $("copyState").textContent = "Room ID copied.";
+    await navigator.clipboard.writeText(value);
+    if (session === current)
+      $("copyState").textContent = code
+        ? "Listener code copied. Share it privately."
+        : "Room ID copied.";
   } catch {
-    $("copyState").textContent = "Select the room ID and copy it manually.";
+    if (session !== current || !$("broadcast").open) return;
+    if (code) {
+      $("manualCopy").hidden = false;
+      $("manualCode").value = value;
+      $("manualCode").select();
+    } else $("room").select();
+    $("copyState").textContent = "Copy the selected text manually.";
   }
 }
-document.querySelector(".copy").onclick = $("copyRoom").onclick = copy;
+document.querySelector(".copy").onclick = () => copy();
+$("copyRoom").onclick = () => copy(true);
 function disconnect(reason = "") {
   const s = session;
   session = null;
+  if (s) s.listenerCode = "";
+  $("manualCopy").hidden = $("shareTip").hidden = true;
+  $("manualCode").value = $("code").value = "";
   s?.controller.abort();
   s?.stop?.();
   document.body.classList.remove("onAir");
@@ -672,34 +691,27 @@ function disconnect(reason = "") {
 $("disconnect").onclick = () => disconnect();
 $("connect").onclick = async () => {
   if (session) return;
+  const sending = mode === "send";
   const relay = $("relay").value.trim(),
-    room = $("room").value.trim(),
-    token = $("token").value.trim();
+    token = $("token").value.trim(),
+    code = $("code").value.trim();
   $("token").value = "";
   $("castError").textContent = $("copyState").textContent = "";
-  if (!/^[0-9a-f]{32}$/.test(room)) {
-    $("castError").textContent = "Enter the host’s 32-character room ID.";
-    return;
+  let room = ownRoom;
+  if (!sending) {
+    try {
+      room = parseCode(code).room;
+    } catch {
+      $("castError").textContent =
+        "Paste the full private listener code. A room ID alone won’t work.";
+      return;
+    }
   }
   let url;
   try {
-    url = new URL(relay);
-    const local = (host) => ["127.0.0.1", "localhost", "[::1]"].includes(host);
-    const loopback =
-      url.protocol === "http:" &&
-      local(url.hostname) &&
-      local(location.hostname);
-    if (
-      (!loopback && url.protocol !== "https:") ||
-      url.username ||
-      url.password ||
-      url.search ||
-      url.hash
-    )
-      throw Error();
-  } catch {
-    $("castError").textContent =
-      "Use an HTTPS relay URL without credentials, query or fragment.";
+    url = relayUrl(relay);
+  } catch (error) {
+    $("castError").textContent = error.message;
     $("relay").value = "";
     return;
   }
@@ -713,7 +725,7 @@ $("connect").onclick = async () => {
       "Use a short-lived token. Never enter your private key.";
     return;
   }
-  const sending = mode === "send";
+  $("code").value = "";
   message();
   const s = (session = { controller: new AbortController(), kind: mode });
   $("setup").hidden = true;
@@ -723,7 +735,7 @@ $("connect").onclick = async () => {
   $("disconnect").textContent = "Cancel connection";
   $("airText").textContent = "Connecting";
   $("status").textContent = "Connecting";
-  $("shareTip").hidden = !sending;
+  $("shareTip").hidden = true;
   try {
     if (!sending) pause();
     await ready();
@@ -742,6 +754,13 @@ $("connect").onclick = async () => {
       relay,
       room,
       token,
+      code,
+      onCode: (value) => {
+        if (session === s) {
+          s.listenerCode = value;
+          $("shareTip").hidden = false;
+        }
+      },
       signal: s.controller.signal,
       onStatus: report,
       onEnd: (reason) => {
@@ -758,10 +777,12 @@ $("connect").onclick = async () => {
     $("airText").textContent = sending ? "On air" : "Listening";
     $("disconnect").textContent = sending ? "Stop broadcast" : "Stop listening";
     updatePlayer();
-  } catch {
+  } catch (error) {
     if (session === s)
       disconnect(
-        "Couldn’t start live audio. Check the relay, room ID and any temporary token. On iPad, the relay must support WebSocket.",
+        /^(Rind couldn’t|Couldn’t verify this broadcast)/.test(error.message)
+          ? error.message
+          : "Couldn’t start live audio. Check the relay, listener code and temporary token. On iPad the relay must support WebSocket.",
       );
   }
 };

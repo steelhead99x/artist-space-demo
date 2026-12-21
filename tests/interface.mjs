@@ -72,6 +72,38 @@ try {
   });
   await page.goto(origin);
   const $ = (selector) => page.locator(selector);
+  const checks = await page.evaluate(async () => {
+    const { protect } = await import("/protection.js");
+    const room = crypto.randomUUID().replaceAll("-", "");
+    const sender = await protect(room, true);
+    const receiver = await protect(room, false, sender.code);
+    const data = crypto.getRandomValues(new Uint8Array(3840));
+    const packet = sender.seal(data);
+    const parts = sender.code.split(".");
+    parts[2] = (parts[2][0] === "A" ? "B" : "A") + parts[2].slice(1);
+    const wrong = await protect(room, false, parts.join("."));
+    const bad = packet.slice();
+    bad[100] ^= 1;
+    function rejects(fn) {
+      try {
+        fn();
+        return false;
+      } catch {
+        return true;
+      }
+    }
+    const results = [
+      rejects(() => receiver.open(data)),
+      rejects(() => wrong.open(packet)),
+      rejects(() => receiver.open(bad)),
+      receiver.open(packet).every((n, i) => n === data[i]),
+      receiver.open(packet) === null,
+    ];
+    sender.close();
+    results.push(rejects(() => sender.seal(data)));
+    return results;
+  });
+  assert(checks.every(Boolean));
   const levels = await page.evaluate(async () => {
     const { spatialLayer } = await import("/spatial.js");
     async function render(x, y, depth) {

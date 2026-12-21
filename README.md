@@ -6,9 +6,10 @@
 
 ## Run locally
 
-Use Node.js 22 or later. From the project folder, run the following commands.
+Use Node.js 22 or later and Rust via rustup. The [Rind adapter](rind/README.md) builds locally with the pinned Rust and WebAssembly toolchain. Install the matching CLI once.
 
 ```sh
+cargo install --locked wasm-bindgen-cli --version 0.2.130
 npm ci
 npm run build
 npm start
@@ -26,12 +27,14 @@ Open [the local demo](http://127.0.0.1:4179/) and press **Play mix**. The server
 Local playback needs no relay or account. To broadcast, provide a trusted HTTPS relay that supports both your browser’s transport and the MoQ protocol. For your own project, follow the [MoQ Pro setup guide](RELAY.md). Keep the signing key on your computer. Paste only temporary tokens into the demo.
 
 1. Open **Go live → Broadcast**, enter your relay and supply a publish token if required. Review the active inputs and choose **Start broadcast**.
-2. Give the second device the same relay address and room ID, plus its own subscribe token when required. Choose **Go live → Listen** there. Listening pauses the local mixer.
+2. Choose **Copy listener code**. Send the code privately with the relay address and a separate subscribe token if required. On the other device, choose **Go live → Listen** and paste those values. Listening pauses the local mixer.
 3. On the host, the layer controls affect the stream. Monitor mute and volume only change local playback. To finish, open **On air → Stop broadcast**.
 
-The relay receives the audible mix, including any active microphone or USB input. Room IDs alone do not provide access control. The relay can read the stream and other users may discover it. There is no end-to-end encryption. Source files stay in the browser.
+Rind encrypts and signs the mix, including any active microphone or USB input, in the host’s browser. Listeners check the signature before decrypting. The MoQ relay can see the room ID, size and timing of packets. The listener code carries the listening key and the host’s public verification key. Anyone with the code and relay access can listen or record, so share it through a trusted channel. A restart generates new keys. Previous codes can still open captured packets from their original broadcast. Protect the code as you would a password.
 
-The two ends use the same custom MoQ track, with 20 ms packets of 48 kHz stereo PCM16. Use this demo on both ends. The demo compresses each packet losslessly. The synthesized unity mix duplicated to stereo measured about 391 MB per listener-hour. Budget up to 1.536 Mbps (691 MB/hour) for noise or legacy PCM, plus transport overhead. The mix and relay determine actual traffic. Check relay limits and costs first. WebTransport is preferred where available. Use a relay with secure WebSocket support for browsers without WebTransport.
+Both devices need the updated demo with WebAssembly enabled. There’s no fallback to unencrypted audio. Local playback still works without Rind. For live video, use [the full Artist Space rooms](https://beta.artist-space.com/community).
+
+The two ends use the same custom MoQ track, with 20 ms packets of 48 kHz stereo PCM16. Use this demo on both ends. The demo compresses each packet losslessly. The synthesized unity mix duplicated to stereo measured about 391 MB per listener-hour before protection. The counter, signature, nonce and authentication tag add 108 bytes per packet, about 19.4 MB/hour. Budget up to 711 MB/hour per stream plus transport overhead. The mix and relay determine actual traffic. Check relay limits and costs first. WebTransport is preferred where available. Use a relay with secure WebSocket support for browsers without WebTransport.
 
 ## Test and review
 
@@ -50,6 +53,6 @@ For hosting, serve only `dist/` over HTTPS and apply the headers in `dist/_heade
 
 ## License
 
-Choose either the [MIT License](LICENSE-MIT) or [Apache License 2.0](LICENSE-APACHE) for the original code and synthesized music. The bundled dependencies retain their [third-party notices](THIRD_PARTY.md).
+Choose either the [MIT License](LICENSE-MIT) or [Apache License 2.0](LICENSE-APACHE) for the original code and synthesized music. The bundled dependencies retain their [third-party notices](THIRD_PARTY.md) and [Rind adapter notices](rind/NOTICES.txt).
 
 The [MoQ wordmark](https://moq.dev/home/logo.svg) is reproduced unchanged from the official project to identify the protocol. The project license does not grant rights to third-party trademarks.

@@ -1,6 +1,7 @@
 // The relay runs only on the loopback interface. This exercises actual MoQ
 // sessions, WebSocket fallback, the audio render thread and stereo samples.
 import assert from "node:assert/strict";
+import { trackName, overhead } from "../public/protection.js";
 import { createDemoServer } from "../serve.mjs";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
@@ -149,7 +150,11 @@ try {
       tone.connect(gain).connect(source, 0, channel);
       tone.start();
     }
-    window.stopSending = await live.publish({ ...options, source });
+    window.stopSending = await live.publish({
+      ...options,
+      source,
+      onCode: (code) => (window.invite = code),
+    });
   });
   // Resolve the announced path and proxy frames through a fresh route.
   // Give this a deadline in case the host failed before announcing.
@@ -166,7 +171,7 @@ try {
     const upstreamRequest = hub.request(prefix);
     const from = await upstreamRequest.broadcast();
     const route = upstream.route(prefix, { hidden: true });
-    const name = "pcm-delta-v1-48000-stereo-20ms";
+    const name = trackName;
     const sink = route.broadcast.createTrack(name, {
       timescale: Time.Timescale.MILLI,
       maxAge: Clock.Duration.millis(250),
@@ -194,7 +199,8 @@ try {
           const frame = await reader.readFrame();
           if (!frame) break;
           assert(
-            frame.payload.byteLength > 0 && frame.payload.byteLength <= 3840,
+            frame.payload.byteLength > overhead &&
+              frame.payload.byteLength <= 3840 + overhead,
           );
           sink.writeFrame(frame);
           delivered++;
@@ -216,6 +222,9 @@ try {
       assert(delivered >= 6);
     };
   }
+  const code = await host.evaluate(() => window.invite);
+  assert(code.startsWith("as1." + room + "."));
+  await guest.evaluate((value) => (options.code = value), code);
   const finish = await forward(room);
   await guest.evaluate(async () => {
     const { context } = options;
@@ -343,7 +352,15 @@ try {
   const uiRoom = await host.inputValue("#room");
   assert.match(uiRoom, /^[a-f0-9]{32}$/);
   await guest.click("#receive");
-  await guest.fill("#room", uiRoom);
+  await guest.fill("#code", uiRoom);
+  await guest.click("#connect");
+  assert.match(await guest.textContent("#castError"), /listener code/);
+  assert.equal(sockets.clients.size, 0);
+  await host.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (value) => (window.copied = value) },
+    }),
+  );
   async function connect(page, status) {
     await page.fill("#token", "demo.test.token");
     await page.click("#connect");
@@ -360,8 +377,20 @@ try {
     assert.equal(page.url(), address + "/");
   }
   await connect(host, "Broadcasting");
+  await host.click("#copyRoom");
+  const listenerCode = await host.evaluate(() => window.copied);
+  assert(listenerCode.startsWith("as1." + uiRoom + "."));
+  await guest.fill("#code", listenerCode);
+  await guest.fill("#relay", address + "/" + listenerCode);
+  await guest.click("#connect");
+  assert.match(await guest.textContent("#castError"), /out of the relay/);
+  assert.equal(await guest.inputValue("#relay"), "");
+  await guest.fill("#relay", address);
   const finishUI = await forward(uiRoom);
   await connect(guest, "Listening live");
+  assert.equal(await guest.inputValue("#code"), "");
+  assert(await guest.isHidden("#copyRoom"));
+  assert.match(await guest.textContent("#liveStatus"), /Rind-encrypted/);
   assert.equal(await guest.isDisabled("#position"), true);
   await wait(350);
   await host.click("#disconnect");
@@ -383,6 +412,20 @@ try {
   nextIsHost = true;
   await connect(host, "Broadcasting");
   assert.equal(sockets.clients.size, 1);
+  await host.click("#copyRoom");
+  assert((await host.evaluate(() => window.copied)) !== listenerCode);
+  await host.evaluate(() => {
+    navigator.clipboard.writeText = async () => {
+      throw Error("Unavailable");
+    };
+  });
+  await host.click("#copyRoom");
+  await host.waitForSelector("#manualCode:visible");
+  assert(
+    await host.evaluate(
+      () => document.querySelector("#manualCode").value === window.copied,
+    ),
+  );
   for (const socket of sockets.clients) socket.close();
   await host.waitForFunction(
     () => document.querySelector("#status").textContent === "Local session",
@@ -392,6 +435,31 @@ try {
   assert.match(await host.textContent("#castError"), /new publish token/);
   assert.equal(await host.inputValue("#room"), uiRoom);
   assert.equal(await host.inputValue("#token"), "");
+  assert.equal(await host.inputValue("#manualCode"), "");
+  // Fail the worker's module request at the origin, including in WebKit.
+  let missing = false;
+  http.prependListener("request", (req) => {
+    if (req.url === "/rind_bg.wasm") {
+      missing = true;
+      req.url = "/missing.wasm";
+    }
+  });
+  const blocked = await browser.newPage();
+  await blocked.goto(address);
+  await blocked.click("#air");
+  await blocked.fill("#relay", address);
+  await blocked.click("#connect");
+  await blocked.waitForFunction(
+    () =>
+      document
+        .querySelector("#castError")
+        .textContent.includes("Rind couldn’t start"),
+    null,
+    { timeout: 9000 },
+  );
+  assert.equal(sockets.clients.size, 0);
+  assert(missing);
+  assert.equal(await blocked.textContent("#status"), "Local session");
   assert.deepEqual(failures, []);
   console.log(
     "Local MoQ stereo, live controls, disconnect and abort cleanup passed",

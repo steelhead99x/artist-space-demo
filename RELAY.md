@@ -1,6 +1,6 @@
 # Use your own MoQ Pro project
 
-The mixer works offline once loaded. Live audio sends your mix, including any active input, to the relay. The relay can read the audio. Use a trusted relay and check its usage limits before broadcasting.
+The mixer works offline once loaded. Live audio sends your mix, including any active input, to the relay. Rind encrypts and signs the mix in the browser. The relay sees room IDs and traffic patterns. Use a trusted relay and check its usage limits before broadcasting.
 
 ## Prepare a room
 
@@ -26,11 +26,11 @@ Paste the output into **Temporary relay token** on the broadcasting device and c
 node scripts/relay-token.mjs subscribe "$PROJECT" "$ROOM" < "$KEY"
 ```
 
-Give the listener the relay address, room ID and **subscribe** token over a private channel. On the other device, choose **Go live → Listen** and enter those three values. Each token is a bearer credential. Anyone with a copy can use it until expiry. Keep tokens out of URLs, logs, screenshots and source control.
+After **Start broadcast**, choose **Copy listener code**. Give the listener the relay address, private listener code and **subscribe** token over a trusted channel. The code includes the room ID, the decryption key and the host’s public verification key. Keep it out of the relay URL and never use it as a token. On the other device, choose **Go live → Listen** and enter those three values. Each token is a bearer credential. Anyone with a copy can use it until expiry. Keep tokens out of URLs, logs, screenshots and source control.
 
 ## Scope and troubleshooting
 
-The helper forwards the key on standard input to [`moq auth sign`](https://doc.moq.dev/bin/cli#auth). Each token grants one role for the [prefix](https://doc.moq.dev/bin/relay/auth#tokens) `spatial-demo/<room-id>` and its descendants under the project root. Tokens expire after ten minutes. To continue, issue fresh tokens and reconnect. Changing the room ID requires new tokens.
+The helper forwards the key on standard input to [`moq auth sign`](https://doc.moq.dev/bin/cli#auth). Each token grants one role for the [prefix](https://doc.moq.dev/bin/relay/auth#tokens) `spatial-demo/<room-id>` and its descendants under the project root. Tokens expire after ten minutes. To continue, issue fresh tokens and reconnect. Changing the room ID requires new tokens. Every restart also requires a fresh listener code, even when the room ID stays the same. The host’s private signing seed stays inside the broadcast worker.
 
 Authenticated connections require a relay that accepts [MoQ Lite 07 SETUP tokens](https://doc.moq.dev/lib/js/net). The demo disables URL fallback for tokens. If a connection fails, check the relay address, matching project and room, role, expiry and relay version. Confirm the relay actually enforces authorization before sending private material.
 

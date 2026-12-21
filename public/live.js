@@ -1,10 +1,7 @@
 import { pack, unpack } from "./packet.js";
 import { Clock, Connection, Origin, Path, Time } from "@moq/net";
 
-// Relays can read the audio and announce the room path. A random address
-// avoids accidental collisions. Access control belongs to the relay.
-const trackName = "pcm-delta-v1-48000-stereo-20ms";
-const legacyName = "pcm-s16le-48000-stereo-20ms";
+import { relayUrl, parseCode, protect, trackName } from "./protection.js";
 const modules = new WeakMap();
 
 function loadProcessors(context) {
@@ -19,30 +16,6 @@ function loadProcessors(context) {
     );
   }
   return modules.get(context);
-}
-
-function relayUrl(relay) {
-  let url;
-  try {
-    url = new URL(relay);
-  } catch {
-    throw Error("Enter the HTTPS address of a MoQ relay.");
-  }
-  const local = (name) => ["localhost", "127.0.0.1", "[::1]"].includes(name);
-  const loopback =
-    url.protocol === "http:" && local(url.hostname) && local(location.hostname);
-  if (
-    (!loopback && url.protocol !== "https:") ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash
-  ) {
-    throw Error(
-      "Use an HTTPS relay address without credentials, query or fragment.",
-    );
-  }
-  return url;
 }
 
 export function publish(options) {
@@ -68,6 +41,8 @@ async function start(options, sending) {
       "Live audio needs a 48 kHz AudioWorklet. Open the HTTPS site in a current browser.",
     );
   }
+  if (!sending && parseCode(options.code).room !== room)
+    throw Error("Check the listener code.");
   const url = relayUrl(relay);
   const token = (options.token ?? "").trim();
   if (
@@ -130,6 +105,7 @@ async function start(options, sending) {
           source.connect(node);
           node.connect(context.destination);
         }
+        if (sending) options.onCode?.(data.code);
         ready = true;
         resolve(stop);
       }
@@ -153,7 +129,14 @@ async function start(options, sending) {
         node.port.postMessage(port1, [port1]);
         if (!sending) node.connect(destination);
         worker.postMessage(
-          { sending, room, url: url.href, token, port: port2 },
+          {
+            sending,
+            room,
+            url: url.href,
+            code: sending ? undefined : options.code,
+            token,
+            port: port2,
+          },
           [port2],
         );
       })
@@ -173,13 +156,16 @@ if (typeof document === "undefined" && typeof self !== "undefined") {
     );
   };
 }
-async function stream({ sending, room, url: address, token, port }, signal) {
+async function stream(
+  { sending, room, url: address, code, token, port },
+  signal,
+) {
   const url = relayUrl(address);
   const path = Path.from("spatial-demo", room);
   const onStatus = (status) => self.postMessage({ status });
   const onEnd = (end) => self.postMessage({ end });
   const origin = new Origin.Producer();
-  let connection, route, request, broadcast, reader, timer;
+  let cipher, connection, route, request, broadcast, reader, timer;
   let stopped = false;
   let ready = false;
 
@@ -188,6 +174,7 @@ async function stream({ sending, room, url: address, token, port }, signal) {
     stopped = true;
     clearTimeout(timer);
     signal.removeEventListener("abort", stop);
+    cipher?.close();
     port.close();
     reader?.close();
     broadcast?.close();
@@ -211,6 +198,14 @@ async function stream({ sending, room, url: address, token, port }, signal) {
   signal.addEventListener("abort", stop, { once: true });
   let issue;
   try {
+    issue =
+      "Rind couldn’t start. Reload the demo and check that WebAssembly is enabled. No audio was sent.";
+    onStatus?.("Preparing encrypted audio…");
+    cipher = await protect(room, sending, code);
+    if (signal.aborted) {
+      cipher.close();
+      signal.throwIfAborted();
+    }
     issue = token
       ? "Couldn’t connect. Check the relay address, token expiry and room permissions."
       : "Couldn’t connect to the relay. Check its address and try again.";
@@ -242,31 +237,26 @@ async function stream({ sending, room, url: address, token, port }, signal) {
     );
     if (sending) {
       route = origin.route(path, { hidden: true });
-      const outputs = [trackName, legacyName].map((name) => {
-        const track = route.broadcast.createTrack(name, {
-          timescale: Time.Timescale.MILLI,
-          maxAge: Clock.Duration.millis(250),
-        });
-        return { track, wanted: track.demand().wanted, name };
+      const track = route.broadcast.createTrack(trackName, {
+        timescale: Time.Timescale.MILLI,
+        maxAge: Clock.Duration.millis(250),
       });
+      const wanted = track.demand().wanted;
       port.onmessage = ({ data: { buffer, end } }) => {
         if (stopped) return;
         port.postMessage(1);
         try {
-          for (const { track, wanted, name } of outputs) {
-            if (!wanted.peek()) continue;
-            track.writeFrame({
-              timestamp: Time.Timestamp.fromMillis(Math.floor(end / 48)),
-              payload:
-                name === trackName ? pack(buffer) : new Uint8Array(buffer),
-            });
-          }
+          if (!wanted.peek()) return;
+          track.writeFrame({
+            timestamp: Time.Timestamp.fromMillis(Math.floor(end / 48)),
+            payload: cipher.seal(pack(buffer)),
+          });
         } catch {
           ended("The stream stopped. Reconnect to resume.");
         }
       };
       route.announce();
-      onStatus?.("Sharing live stereo over " + transport + ".");
+      onStatus?.("Sharing Rind-encrypted stereo over " + transport + ".");
     } else {
       issue =
         "No audio found. Check the room link and ask the host to start sharing.";
@@ -305,12 +295,7 @@ async function stream({ sending, room, url: address, token, port }, signal) {
           })
           .ordered();
       reader = subscribe(trackName);
-      let first = await reader.readFrame().catch(() => undefined);
-      if (!first && !stopped) {
-        reader.close();
-        reader = subscribe(legacyName);
-        first = await reader.readFrame();
-      }
+      const first = await reader.readFrame();
       if (!first || stopped) throw Error(issue);
       clearTimeout(timer);
 
@@ -324,12 +309,16 @@ async function stream({ sending, room, url: address, token, port }, signal) {
       };
       timer = setTimeout(checkAudio, 2000);
       const deliver = ({ payload }) => {
-        const buffer = unpack(payload);
+        const clear = cipher.open(payload);
+        if (!clear) return;
+        const buffer = unpack(clear);
         lastFrame = performance.now();
         port.postMessage(buffer, [buffer]);
       };
+      issue =
+        "Couldn’t verify this broadcast. Ask the host for the latest listener code.";
       deliver(first);
-      onStatus?.("Receiving live stereo over " + transport + ".");
+      onStatus?.("Receiving Rind-encrypted stereo over " + transport + ".");
       const play = async () => {
         while (!stopped) {
           const frame = await reader.readFrame();
@@ -339,12 +328,14 @@ async function stream({ sending, room, url: address, token, port }, signal) {
         ended("The host stopped sharing.");
       };
       play().catch(() =>
-        ended("Live audio disconnected. Try the room link again."),
+        ended(
+          "Audio interrupted. Check the connection and ask the host for the latest code.",
+        ),
       );
     }
     signal.throwIfAborted();
     ready = true;
-    self.postMessage({ ready: true });
+    self.postMessage({ ready: true, code: cipher.code });
   } catch {
     stop();
     signal.throwIfAborted();

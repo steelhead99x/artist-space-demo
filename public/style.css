@@ -935,3 +935,19 @@ footer a {
     margin-right: 5px;
   }
 }
+footer {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+@media (max-width: 620px) {
+  footer {
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+  footer > span {
+    display: none;
+  }
+  footer a:nth-of-type(even) {
+    justify-self: end;
+  }
+}

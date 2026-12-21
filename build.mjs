@@ -26,6 +26,10 @@ export const siteFiles = [
   "import.js",
   "capture.js",
   "live.js",
+  "protection.js",
+  "rind.js",
+  "rind_bg.wasm",
+  "rind-notices.txt",
 ];
 
 const read = (file) => readFileSync(root + file, "utf8");
@@ -105,6 +109,7 @@ async function main() {
     absWorkingDir: root,
     entryPoints: ["public/live.js"],
     bundle: true,
+    external: ["./protection.js"],
     platform: "browser",
     format: "esm",
     target: "es2022",
@@ -125,7 +130,13 @@ async function main() {
     throw new Error("Review licenses and run node build.mjs --notices");
   const assets = new Map();
   for (const file of [...siteFiles, "_headers"]) {
-    const path = root + "public/" + file;
+    const path =
+      root +
+      ({
+        "rind.js": "rind/pkg/rind.js",
+        "rind_bg.wasm": "rind/pkg/rind_bg.wasm",
+        "rind-notices.txt": "rind/NOTICES.txt",
+      }[file] ?? "public/" + file);
     if (!lstatSync(path).isFile())
       throw new Error("Expected a regular file for " + file);
     assets.set(

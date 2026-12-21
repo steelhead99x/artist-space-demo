@@ -11,6 +11,7 @@ const sourceOnly = process.argv.includes("--source-only");
 const assets = [
   "_headers",
   "app.js",
+  "protection.js",
   "capture.js",
   "icons.js",
   "index.html",
@@ -39,8 +40,33 @@ const manifests = [
   "RELAY.md",
   "scripts/relay-token.mjs",
   "tests/public-scrub.mjs",
+  "rind/.gitignore",
+  "rind/Cargo.toml",
+  "rind/Cargo.lock",
+  "rind/build.sh",
+  "rind/check.mjs",
+  "rind/README.md",
+  "rind/NOTICES.txt",
+  "rind/rust-toolchain.toml",
+  "rind/src/lib.rs",
 ];
+// Rebuild from the pinned Rust toolchain and review any changed output.
+const reviewed = new Map([
+  [
+    "dist/rind.js",
+    "a2776bcf9d3dfb7307ce8f6d50102e6fc2bd3f1ee112bc48e4baa78304f0646d",
+  ],
+  [
+    "dist/rind_bg.wasm",
+    "a3474bc3bd89653aebcd4e53c1da3f0da8951f3b11288c35e34fc0708c974e32",
+  ],
+  [
+    "dist/rind-notices.txt",
+    "0507059ffe7b7f2f6dd4c6c1d8c3f789f9587b4ea6a348029a7e377d1a6297be",
+  ],
+]);
 const allowed = new Set([
+  ...reviewed.keys(),
   ...manifests,
   "README.md",
   "SECURITY.md",
@@ -65,6 +91,8 @@ const publicLinks = new Set([
   "https://github.com/steelhead99x/artist-space-demo",
   "https://github.com/steelhead99x/artist-space-demo/blob/main/RELAY.md",
   "https://moq.dev/",
+  "https://rind.kixel.ai/",
+  "https://hikd.ai/posts/artist-space-dev/",
   "https://cdn.moq.pro/your-project",
 ]);
 const checks = [
@@ -105,11 +133,17 @@ function scan(dir = "") {
     if (stat.isDirectory()) {
       if (
         path === ".git" ||
+        path === "rind/pkg" ||
+        path === "rind/target" ||
         path === "node_modules" ||
         (sourceOnly && path === "dist")
       )
         continue;
-      if (["public", "scripts", "tests", "dist"].includes(path)) {
+      if (
+        ["public", "scripts", "tests", "dist", "rind", "rind/src"].includes(
+          path,
+        )
+      ) {
         scan(path);
         continue;
       }
@@ -117,13 +151,25 @@ function scan(dir = "") {
     if (!stat.isFile() || !allowed.has(path))
       reject(dir || "root", "unreviewed file, directory or symlink");
     if (stat.size > 2_000_000) reject(path, "unexpected size");
+    if (reviewed.has(path)) {
+      const hash = createHash("sha256")
+        .update(readFileSync(join(root, path)))
+        .digest("hex");
+      if (hash !== reviewed.get(path))
+        reject(path, "Rind asset differs from reviewed build");
+      files.set(path, hash);
+      continue;
+    }
     if (name === "night-shift.jpg" || name === "moq.svg") {
-      const digest = createHash("sha256").update(readFileSync(join(root,path))).digest("hex");
-      const approved = name === "moq.svg"
-        ? "c4182d4d628dd693d441869e24494a6fa23faf09dbc196713c30267cb0ac037e"
-        : "7f03fc93f3aab57c4ef2911bc5cac0dd21d9d5eb8e7628d729883e6a766698cc";
+      const digest = createHash("sha256")
+        .update(readFileSync(join(root, path)))
+        .digest("hex");
+      const approved =
+        name === "moq.svg"
+          ? "c4182d4d628dd693d441869e24494a6fa23faf09dbc196713c30267cb0ac037e"
+          : "7f03fc93f3aab57c4ef2911bc5cac0dd21d9d5eb8e7628d729883e6a766698cc";
       if (digest !== approved) reject(path, "unreviewed artwork");
-      files.set(path,digest);
+      files.set(path, digest);
       continue;
     }
     const text = readFileSync(join(root, path), "utf8");
@@ -179,6 +225,8 @@ for (const [key, entry] of Object.entries(lock.packages)) {
     reject("package-lock.json", "check package origin and integrity");
 }
 if (!sourceOnly) {
+  for (const path of reviewed.keys())
+    if (!files.has(path)) reject(path, "missing Rind asset");
   for (const name of assets) {
     const out = files.get("dist/" + name);
     if (name === "live.js") {
