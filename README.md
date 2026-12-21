@@ -51,3 +51,5 @@ For hosting, serve only `dist/` over HTTPS and apply the headers in `dist/_heade
 ## License
 
 Choose either the [MIT License](LICENSE-MIT) or [Apache License 2.0](LICENSE-APACHE) for the original code and synthesized music. The bundled dependencies retain their [third-party notices](THIRD_PARTY.md).
+
+The [MoQ wordmark](https://moq.dev/home/logo.svg) is reproduced unchanged from the official project to identify the protocol. The project license does not grant rights to third-party trademarks.

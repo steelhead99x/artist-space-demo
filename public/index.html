@@ -9,9 +9,42 @@
     <meta name="theme-color" content="#101111" />
     <meta
       name="description"
-      content="Move four synchronized loops around a stereo soundstage. Play locally or use your own MoQ relay."
+      content="Mix four dub house loops in your browser. Move the drums and bass around your headphones, load your own clips or broadcast a stereo mix over MoQ."
     />
-    <title>Night Shift · Artist Space</title>
+    <title>Night Shift | Open-source spatial audio mixer by Artist Space</title>
+    <link rel="canonical" href="https://artist-space.dev/" />
+    <meta property="og:site_name" content="Artist Space" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://artist-space.dev/" />
+    <meta
+      property="og:title"
+      content="Night Shift · Four tracks to mix in your headphones"
+    />
+    <meta
+      property="og:description"
+      content="Move the bass. Solo the keys. Swap in a loop of your own. Play in the browser or broadcast over MoQ."
+    />
+    <meta
+      property="og:image"
+      content="https://artist-space.dev/night-shift.jpg"
+    />
+    <meta
+      property="og:image:alt"
+      content="Night Shift mixer with four instruments around a listening position."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": ["WebApplication", "SoftwareSourceCode"],
+        "name": "Night Shift",
+        "url": "https://artist-space.dev/",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Web browser",
+        "isAccessibleForFree": true,
+        "codeRepository": "https://github.com/steelhead99x/artist-space-demo"
+      }
+    </script>
     <link rel="stylesheet" href="./style.css" />
     <link rel="icon" href="./mark.svg" />
     <script type="module" src="./app.js"></script>
@@ -20,7 +53,7 @@
     <header>
       <div class="wrap nav">
         <div class="brand"><img src="./mark.svg" alt="" />Artist Space</div>
-        <span class="tag">Open demo</span>
+        <span class="tag">Open-source mixer</span>
         <button id="help" class="quiet">
           <span data-icon="help"></span><span>How to play</span>
         </button>
@@ -117,6 +150,19 @@
         </section>
       </div>
       <p class="error" role="alert" id="notice" hidden></p>
+      <section class="liner" aria-labelledby="liner-title">
+        <div>
+          <h2 id="liner-title">Inside Night Shift</h2>
+          <p>
+            Four loops, eight bars. Start with the kick, then bring the bass in
+            close. Select a layer’s name to replace it with a recording or a USB
+            input.
+          </p>
+        </div>
+        <a href="https://beta.artist-space.com/community" rel="noreferrer"
+          >Explore live rooms <span data-icon="arrow"></span
+        ></a>
+      </section>
       <footer>
         <span><span data-icon="seat"></span>Best with headphones</span>
         <a
@@ -126,8 +172,8 @@
           >Source code <span data-icon="arrow"></span
         ></a>
         <a href="https://moq.dev/" target="_blank" rel="noopener noreferrer"
-          >MoQ <span data-icon="arrow"></span
-        ></a>
+          ><img src="./moq.svg" alt="MoQ" width="82" height="18"
+        /></a>
       </footer>
     </main>
     <dialog id="intro" aria-labelledby="introTitle">

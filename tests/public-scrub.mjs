@@ -1,6 +1,7 @@
 // Local, read-only release check. Never print a matching value or upload files.
 // Inspect source before installing packages with --source-only. A release also
 // needs the default run after building, plus human review of changes and history.
+import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
@@ -15,6 +16,10 @@ const assets = [
   "index.html",
   "live.js",
   "mark.svg",
+  "moq.svg",
+  "night-shift.jpg",
+  "sitemap.xml",
+  "robots.txt",
   "music.js",
   "scene.js",
   "style.css",
@@ -46,6 +51,13 @@ const allowed = new Set([
 // Includes the SVG namespace and a placeholder. The relay is supplied at runtime.
 const publicLinks = new Set([
   "http://www.w3.org/2000/svg",
+  "http://www.w3.org/1999/xlink",
+  "http://www.sitemaps.org/schemas/sitemap/0.9",
+  "https://artist-space.dev/",
+  "https://artist-space.dev/sitemap.xml",
+  "https://artist-space.dev/night-shift.jpg",
+  "https://beta.artist-space.com/community",
+  "https://schema.org",
   "https://github.com/steelhead99x/artist-space-demo",
   "https://github.com/steelhead99x/artist-space-demo/blob/main/RELAY.md",
   "https://moq.dev/",
@@ -101,6 +113,15 @@ function scan(dir = "") {
     if (!stat.isFile() || !allowed.has(path))
       reject(dir || "root", "unreviewed file, directory or symlink");
     if (stat.size > 2_000_000) reject(path, "unexpected size");
+    if (name === "night-shift.jpg" || name === "moq.svg") {
+      const digest = createHash("sha256").update(readFileSync(join(root,path))).digest("hex");
+      const approved = name === "moq.svg"
+        ? "c4182d4d628dd693d441869e24494a6fa23faf09dbc196713c30267cb0ac037e"
+        : "7f03fc93f3aab57c4ef2911bc5cac0dd21d9d5eb8e7628d729883e6a766698cc";
+      if (digest !== approved) reject(path, "unreviewed artwork");
+      files.set(path,digest);
+      continue;
+    }
     const text = readFileSync(join(root, path), "utf8");
     if (/[\x00\uFFFD]/.test(text)) reject(path, "binary or invalid UTF-8");
     for (const [reason, pattern] of checks)

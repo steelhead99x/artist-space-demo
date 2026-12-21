@@ -12,6 +12,10 @@ const root = fileURLToPath(new URL(".", import.meta.url));
 export const siteFiles = [
   "index.html",
   "mark.svg",
+  "moq.svg",
+  "night-shift.jpg",
+  "sitemap.xml",
+  "robots.txt",
   "style.css",
   "music.js",
   "app.js",
