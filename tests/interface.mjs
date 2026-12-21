@@ -1,0 +1,220 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { chromium, webkit } from "playwright";
+import { createDemoServer } from "../serve.mjs";
+
+// Keep the tests independent of codecs, hardware and network access.
+function tone(seconds) {
+  const rate = 8000;
+  const size = 2 * rate * seconds;
+  const out = Buffer.alloc(44 + size);
+  out.write("RIFF");
+  out.writeUInt32LE(36 + size, 4);
+  out.write("WAVEfmt ", 8);
+  out.writeUInt32LE(16, 16);
+  out.writeUInt16LE(1, 20);
+  out.writeUInt16LE(1, 22);
+  out.writeUInt32LE(rate, 24);
+  out.writeUInt32LE(rate * 2, 28);
+  out.writeUInt16LE(2, 32);
+  out.writeUInt16LE(16, 34);
+  out.write("data", 36);
+  out.writeUInt32LE(size, 40);
+  for (let i = 0; i < size / 2; i++)
+    out.writeInt16LE(
+      Math.round(2000 * Math.sin((2 * Math.PI * 400 * i) / rate)),
+      44 + 2 * i,
+    );
+  return out;
+}
+const server = createDemoServer();
+const browser = process.env.WEBKIT
+  ? await webkit.launch({ executablePath: process.env.WEBKIT_PATH })
+  : await chromium.launch();
+try {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const origin = "http://127.0.0.1:" + server.address().port;
+  const page = await browser.newPage({ hasTouch: true });
+  page.setDefaultTimeout(8000);
+  const issues = [];
+  page.on("pageerror", (e) => issues.push(e.message));
+  await page.route("**/*", (route) => {
+    const request = route.request();
+    if (
+      request.url().startsWith("blob:") ||
+      (request.method() === "GET" && new URL(request.url()).origin === origin)
+    )
+      return route.continue();
+    issues.push("unexpected network request");
+    return route.abort();
+  });
+  await page.addInitScript(() => {
+    window.captures = [];
+    // A real, silent MediaStream. Never ask the computer for mic permission.
+    const devices = {
+      enumerateDevices: async () => [
+        { kind: "audioinput", label: "Test stereo interface", deviceId: "usb" },
+      ],
+      getUserMedia: async (constraints) => {
+        const ctx = new AudioContext();
+        const audio = ctx.createMediaStreamDestination();
+        const track = audio.stream.getAudioTracks()[0];
+        window.captures.push({ ctx, constraints, track });
+        if (window.hold)
+          await new Promise((resolve) => {
+            window.releaseRequest = resolve;
+          });
+        return audio.stream;
+      },
+    };
+    Object.defineProperty(navigator, "mediaDevices", { value: devices });
+  });
+  await page.goto(origin);
+  const $ = (selector) => page.locator(selector);
+  const drums = $(".patch").first();
+  const fits = async (selector, width) => {
+    const excess = await $(selector).evaluate(
+      (el) => el.scrollWidth - el.clientWidth,
+    );
+    assert.ok(
+      excess <= 1,
+      selector + " overflow at " + width + "px by " + excess + "px",
+    );
+  };
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: width < 360 ? 568 : 900 });
+    await fits("html", width);
+    for (const [opener, dialog] of [
+      ["#help", "#intro"],
+      [".patch", "#source"],
+      ["#air", "#broadcast"],
+    ]) {
+      await $(opener).first().tap();
+      await $(dialog).waitFor({ state: "visible" });
+      await fits(dialog, width);
+      await $(dialog + " .close").tap();
+      await $(dialog).waitFor({ state: "hidden" });
+    }
+  }
+  assert.equal(await page.evaluate(() => captures.length), 0);
+  const seat = $("#seat");
+  const position = () => seat.getAttribute("aria-label");
+  const before = await position();
+  const moved = () =>
+    page.waitForFunction(
+      (start) =>
+        document.querySelector("#seat").getAttribute("aria-label") !== start,
+      before,
+    );
+  const centered = () =>
+    page.waitForFunction(
+      (start) =>
+        document.querySelector("#seat").getAttribute("aria-label") === start,
+      before,
+    );
+  await seat.press("Shift+ArrowLeft");
+  await moved();
+  await seat.press("Home");
+  await centered();
+  const { x, y, width, height } = await seat.boundingBox();
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2 + 65, y + height / 2, { steps: 20 });
+  await page.mouse.up();
+  await moved();
+  await $("#center").click();
+  await centered();
+  await $("#play").click();
+  await page.waitForFunction(
+    () => document.querySelector("#position").valueAsNumber > 10,
+  );
+  const mute = $('[aria-label="Mute Drums"]');
+  await mute.click();
+  assert.equal(await mute.getAttribute("aria-pressed"), "true");
+  await $('[aria-label="Solo Bass"]').click();
+  assert.equal(await $(".off.point").count(), 3);
+  await $("#spatial").uncheck();
+  await $('[aria-label="Drums level"]').press("Home");
+  assert.equal(await $(".level").first().textContent(), "0%");
+  await $("#reset").click();
+  assert.equal(await $(".level").first().textContent(), "84%");
+  assert.equal(await $("#spatial").isChecked(), true);
+  assert.equal(await $(".off.point").count(), 0);
+  await $("#sound").click();
+  assert.equal(await $("#sound").getAttribute("aria-label"), "Unmute monitor");
+  await $("#volume").press("ArrowUp");
+  assert.equal(await $("#sound").getAttribute("aria-label"), "Mute monitor");
+  await $("#play").click();
+  await $("#position").press("Home");
+  assert.equal(await $("#position").inputValue(), "0");
+  await drums.click();
+  const file = (buffer) =>
+    $("#file").setInputFiles({
+      name: "clip.wav",
+      mimeType: "audio/wav",
+      buffer,
+    });
+  await file(Buffer.from("invalid"));
+  await page.getByText(/couldn’t be decoded/).waitFor();
+  await file(tone(121));
+  await page.getByText(/Choose a clip up to two minutes/).waitFor();
+  await file(tone(1));
+  await $("#source").waitFor({ state: "hidden" });
+  assert.match(await drums.innerText(), /clip.wav/);
+  await drums.click();
+  await $("#devices").selectOption("usb");
+  await $("#mic").click();
+  await $("#source").waitFor({ state: "hidden" });
+  assert.match(await drums.innerText(), /USB/);
+  assert.equal(
+    await page.evaluate(() => captures[0].constraints.audio.deviceId.exact),
+    "usb",
+  );
+  assert.equal(await page.evaluate(() => captures[0].track.readyState), "live");
+  await $(".patch").nth(1).click();
+  assert.ok(await $("#mic").isDisabled());
+  await $("#source .close").click();
+  await $("#play").click();
+  assert.equal(
+    await page.evaluate(() => captures[0].track.readyState),
+    "ended",
+  );
+  assert.ok(await $("#notice").isHidden());
+  assert.match(await drums.innerText(), /clip.wav/);
+  await drums.click();
+  await $("#mic").click();
+  await $("#source").waitFor({ state: "hidden" });
+  await drums.click();
+  await $("#release").click();
+  assert.equal(
+    await page.evaluate(() => captures[1].track.readyState),
+    "ended",
+  );
+  assert.match(await drums.innerText(), /clip.wav/);
+  await drums.click();
+  await $("#original").click();
+  assert.match(await drums.innerText(), /Loop/);
+  await $("#play").click();
+  await page.evaluate(() => {
+    window.hold = true;
+  });
+  await drums.click();
+  await $("#mic").click();
+  await page.waitForFunction(() => !!window.releaseRequest);
+  await $("#source .close").click();
+  await page.evaluate(() => window.releaseRequest());
+  await page.waitForFunction(() => captures[2].track.readyState === "ended");
+  assert.equal(await $("#play").getAttribute("aria-label"), "Play mix");
+  await page.evaluate(() =>
+    Promise.all(captures.map(({ ctx }) => ctx.close())),
+  );
+  assert.deepEqual(issues, []);
+  console.log(
+    "Layout, mixer, transport, files and input cleanup passed in",
+    browser.browserType().name(),
+  );
+} finally {
+  await browser.close();
+  server.close();
+}

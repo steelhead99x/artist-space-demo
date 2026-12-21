@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#101111" />
+    <meta
+      name="description"
+      content="Move four synchronized loops around a stereo soundstage. Play locally or use your own MoQ relay."
+    />
+    <title>Night Shift · Artist Space</title>
+    <link rel="stylesheet" href="./style.css" />
+    <link rel="icon" href="./mark.svg" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap nav">
+        <div class="brand"><img src="./mark.svg" alt="" />Artist Space</div>
+        <span class="tag">Open demo</span>
+        <button id="help" class="quiet">
+          <span data-icon="help"></span><span>How to play</span>
+        </button>
+        <button id="air" class="accent">
+          <span data-icon="air"></span><span id="airText">Go live</span>
+        </button>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="headline">
+        <div class="sleeve" aria-hidden="true"></div>
+        <div>
+          <h1>Night Shift</h1>
+          <p id="meta">
+            Dub house <span>·</span> 108 BPM <span>·</span> 8 bars
+          </p>
+        </div>
+        <div class="mode">
+          <i></i><span id="status" role="status">Local session</span>
+        </div>
+      </div>
+      <div class="console">
+        <section class="stage" aria-labelledby="stageTitle">
+          <div class="bar">
+            <h2 id="stageTitle"><span data-icon="stage"></span>Soundstage</h2>
+            <label class="spatial"
+              >Spatial audio<input
+                checked
+                id="spatial"
+                type="checkbox"
+                role="switch"
+            /></label>
+          </div>
+          <div class="map" id="map">
+            <canvas id="space" aria-hidden="true"></canvas>
+            <span class="edge north">Front</span><span class="edge west">L</span
+            ><span class="edge east">R</span>
+            <div id="points"></div>
+          </div>
+          <div class="under">
+            <span id="hint"
+              >Drag a layer or move your seat to change the mix.</span
+            ><button class="quiet" id="center">
+              <span data-icon="center"></span>Center seat
+            </button>
+          </div>
+        </section>
+        <section class="layers" aria-labelledby="layerTitle">
+          <div class="bar">
+            <h2 id="layerTitle"><span data-icon="mix"></span>Layers</h2>
+            <button id="reset" class="quiet">
+              <span data-icon="undo"></span>Reset mix
+            </button>
+          </div>
+          <div id="tracks"></div>
+        </section>
+        <section class="transport" aria-label="Playback">
+          <button
+            id="play"
+            class="accent"
+            aria-label="Play mix"
+            data-icon="play"
+          ></button>
+          <div class="now">
+            <b id="playState">Play mix</b><small id="loopMode">Loop on</small>
+          </div>
+          <span class="time" id="elapsed">0:00</span>
+          <div id="rail">
+            <canvas id="wave" aria-hidden="true"></canvas
+            ><input
+              type="range"
+              id="position"
+              aria-label="Loop position"
+              min="0"
+              max="1000"
+              value="0"
+            />
+          </div>
+          <span class="time" id="duration">0:18</span>
+          <button
+            id="sound"
+            class="quiet"
+            data-icon="sound"
+            aria-label="Mute monitor"
+          ></button>
+          <input
+            id="volume"
+            aria-label="Monitor volume"
+            type="range"
+            min="0"
+            max="100"
+            value="75"
+          />
+        </section>
+      </div>
+      <p class="error" role="alert" id="notice" hidden></p>
+      <footer>
+        <span><span data-icon="seat"></span>Best with headphones</span>
+        <a
+          href="https://github.com/steelhead99x/artist-space-demo"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Source code <span data-icon="arrow"></span
+        ></a>
+        <a href="https://moq.dev/" target="_blank" rel="noopener noreferrer"
+          >MoQ <span data-icon="arrow"></span
+        ></a>
+      </footer>
+    </main>
+    <dialog id="intro" aria-labelledby="introTitle">
+      <button class="close" aria-label="Close" data-icon="close"></button>
+      <h2 id="introTitle">How to play</h2>
+      <p>
+        Press <b>Play mix</b>. Drag the colored instruments left or right to
+        pan. Bring them closer to your headphones for a louder, clearer sound.
+        Move the headphones to change your seat.
+      </p>
+      <p>
+        Use <b>Mute</b> or <b>Solo</b> to isolate layers. Select a layer’s input
+        to swap in a local audio file or connect a USB interface. Reset mix
+        restores levels and positions and keeps your inputs.
+      </p>
+      <p>
+        Keyboard users can Tab to a marker, move with the arrow keys and hold
+        Shift for bigger steps. Press Home to reset a marker.
+      </p>
+      <p>
+        Audio stays on this device until you choose <b>Start broadcast</b>.
+        Listening to another room pauses your mix.
+      </p>
+      <button class="accent closeHelp">Got it</button>
+    </dialog>
+    <dialog id="source" aria-labelledby="inputTitle">
+      <button class="close" aria-label="Close" data-icon="close"></button>
+      <h2 id="inputTitle">Change input</h2>
+      <p id="current"></p>
+      <button id="original" class="option">
+        <span data-icon="undo"></span>Restore original loop
+      </button>
+      <button id="browse" class="option">
+        <span data-icon="file"></span>Choose an audio file
+      </button>
+      <input
+        hidden
+        id="file"
+        type="file"
+        accept="audio/*,.m4a,.wav,.flac,.mp3,.ogg"
+      />
+      <p>
+        Choose a mono or stereo clip up to 2 minutes and 20 MB. The first 8 bars
+        at 108 BPM will loop. Shorter files repeat within those bars.
+      </p>
+      <label
+        >Microphone or USB input<select id="devices">
+          <option value="">System default</option>
+        </select></label
+      >
+      <p>
+        Use headphones to prevent feedback. Only one live input can be open.
+        Pause releases it.
+      </p>
+      <button id="mic" class="option">
+        <span data-icon="mic"></span>Connect input and play
+      </button>
+      <button id="release" hidden>Disconnect input</button>
+      <p role="alert" id="inputError" class="error"></p>
+    </dialog>
+    <dialog id="broadcast" aria-labelledby="castTitle">
+      <button class="close" aria-label="Close" data-icon="close"></button>
+      <h2 id="castTitle">Live audio</h2>
+      <div id="setup">
+        <div class="segments">
+          <button id="send" aria-pressed="true">Broadcast</button
+          ><button id="receive" aria-pressed="false">Listen</button>
+        </div>
+        <label
+          >MoQ relay URL<input
+            id="relay"
+            type="url"
+            autocomplete="off"
+            placeholder="https://cdn.moq.pro/your-project"
+            spellcheck="false"
+        /></label>
+        <label
+          >Room ID
+          <div class="row">
+            <input
+              id="room"
+              maxlength="32"
+              spellcheck="false"
+              autocomplete="off"
+              aria-label="Room ID"
+            /><button
+              class="copy"
+              aria-label="Copy room ID"
+              data-icon="copy"
+            ></button></div
+        ></label>
+        <label
+          >Temporary relay token <small>Optional</small
+          ><input
+            id="token"
+            type="password"
+            autocomplete="off"
+            placeholder="Short-lived token only"
+            spellcheck="false"
+        /></label>
+        <p>
+          Use a trusted relay. Keep your private JWK on your computer.
+          <a
+            href="https://github.com/steelhead99x/artist-space-demo/blob/main/RELAY.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            >MoQ Pro setup ↗</a
+          >
+        </p>
+        <p id="disclosure">
+          This sends your audible layers, including any connected input, to the
+          relay. Others may discover the stream. Audio is not end-to-end
+          encrypted.
+        </p>
+        <button id="connect" class="accent">Start broadcast</button>
+      </div>
+      <div id="connected" hidden>
+        <p id="liveStatus" role="status"></p>
+        <p id="endpoint"></p>
+        <button id="copyRoom" class="option">Copy room ID</button>
+        <p id="shareTip">
+          Give listeners the relay address and room ID. Use separate listener
+          tokens if required.
+        </p>
+        <button id="disconnect" class="accent">Disconnect</button>
+      </div>
+      <p id="castError" role="alert" class="error"></p>
+      <p id="copyState" role="status"></p>
+    </dialog>
+  </body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "name": "artist-space-demo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A browser spatial mixer and a compact MoQ live radio example",
+  "type": "module",
+  "license": "(MIT OR Apache-2.0)",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node serve.mjs",
+    "test": "npm run build && node tests/public-scrub.mjs && node tests/music.mjs && node tests/token.mjs && node tests/live.mjs && node tests/interface.mjs"
+  },
+  "dependencies": {
+    "@moq/net": "0.22.1"
+  },
+  "devDependencies": {
+    "@moq/qmux": "0.4.0",
+    "esbuild": "0.28.2",
+    "playwright": "1.66.1",
+    "ws": "8.23.1"
+  }
+}

@@ -1,0 +1,67 @@
+import { lstatSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { extname } from "node:path";
+import { pathToFileURL } from "node:url";
+import { siteFiles } from "./build.mjs";
+
+const types = {
+  ".js": "text/javascript; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+};
+
+// Load the exact build into memory. Requests never become filesystem paths.
+export function createDemoServer() {
+  const dist = new URL("./dist/", import.meta.url);
+  if (!lstatSync(new URL("./dist", import.meta.url)).isDirectory())
+    throw new Error("Run npm run build first");
+  const read = (name) => {
+    const url = new URL(name, dist);
+    if (!lstatSync(url).isFile()) throw new Error("Invalid asset " + name);
+    return readFileSync(url);
+  };
+  const files = new Map(siteFiles.map((name) => ["/" + name, read(name)]));
+  const [rule, ...lines] = read("_headers").toString().trim().split(/\r?\n/);
+  if (rule !== "/*") throw new Error("Expected one global header rule");
+  const headers = Object.fromEntries(
+    lines.map((line) => {
+      const colon = line.indexOf(":");
+      if (colon < 1) throw new Error("Invalid header");
+      return [line.slice(0, colon).trim(), line.slice(colon + 1).trim()];
+    }),
+  );
+  // Allow an unencrypted relay only on this computer during development.
+  headers["Content-Security-Policy"] = headers[
+    "Content-Security-Policy"
+  ].replace("connect-src ", "connect-src ws://127.0.0.1:* ws://localhost:* ");
+  return createServer((req, res) => {
+    if (!/^(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(req.headers.host))
+      return res.writeHead(403, headers).end();
+    if (req.method !== "GET" && req.method !== "HEAD")
+      return res.writeHead(405, { ...headers, Allow: "GET, HEAD" }).end();
+    const [path] = req.url.split("?");
+    const name = path === "/" ? "/index.html" : path;
+    const body = files.get(name);
+    if (!body) return res.writeHead(404, headers).end();
+    res.writeHead(200, {
+      ...headers,
+      "Content-Type": types[extname(name)],
+      "Content-Length": body.length,
+    });
+    res.end(req.method === "HEAD" ? undefined : body);
+  });
+}
+
+if (
+  process.argv[1] &&
+  pathToFileURL(process.argv[1]).href === import.meta.url
+) {
+  const port = Number(process.env.PORT ?? 4179);
+  if (!Number.isInteger(port) || port < 0 || port > 65535)
+    throw new Error("Invalid PORT");
+  const server = createDemoServer();
+  server.listen(port, "127.0.0.1", () =>
+    console.log("Demo at http://127.0.0.1:" + server.address().port),
+  );
+}

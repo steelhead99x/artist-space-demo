@@ -1,0 +1,352 @@
+// The relay runs only on the loopback interface. This exercises actual MoQ
+// sessions, WebSocket fallback, the audio render thread and stereo samples.
+import assert from "node:assert/strict";
+import { createDemoServer } from "../serve.mjs";
+import { once } from "node:events";
+import { setTimeout as wait } from "node:timers/promises";
+import { Connection, Origin, Time, Clock } from "@moq/net";
+import { Session, selectSubprotocol } from "@moq/qmux";
+import { chromium, webkit } from "playwright";
+import { WebSocketServer } from "ws";
+
+const http = createDemoServer();
+const sockets = new WebSocketServer({
+  server: http,
+  handleProtocols: (offered) =>
+    selectSubprotocol([...offered], {
+      protocols: ["moq-lite-07"],
+      versions: { "moq-lite-07": null },
+      requireProtocol: true,
+    }),
+});
+const hub = new Origin.Producer();
+let announcements = hub.announced();
+const upstream = new Origin.Producer();
+const failures = [];
+const browser = process.env.WEBKIT
+  ? await webkit.launch({ executablePath: process.env.WEBKIT_PATH })
+  : await chromium.launch({
+      args: ["--autoplay-policy=no-user-gesture-required"],
+    });
+try {
+  http.listen(0, "127.0.0.1");
+  await once(http, "listening");
+  const address = "http://127.0.0.1:" + http.address().port;
+  // Only the built site is available. Never expose setup files to a browser.
+  for (const path of [
+    "/.env",
+    "/.git/config",
+    "/package.json",
+    "/_headers",
+    "/public/app.js",
+    "/%2e%2e%2f.env",
+  ]) {
+    assert.equal((await fetch(address + path)).status, 404, path);
+  }
+  assert.equal((await fetch(address, { method: "POST" })).status, 405);
+  const bundle = await fetch(address + "/live.js");
+  assert.equal(bundle.status, 200);
+  assert.match(
+    bundle.headers.get("content-security-policy"),
+    /script-src 'self'/,
+  );
+  assert.doesNotMatch(await bundle.text(), /console\.\w+\(/);
+  let index = 0;
+  let nextIsHost = true;
+  const tokenPresent = [];
+  sockets.on("connection", (socket, req) => {
+    // Detect a dummy credential on the negotiated transport, keeping
+    // neither the payload nor the request around after this check.
+    const peer = index++;
+    tokenPresent.push(false);
+    socket.on("message", (message) => {
+      if (Buffer.from(message).includes("demo.test.token"))
+        tokenPresent[peer] = true;
+    });
+    if (req.url !== "/")
+      failures.push(Error("Unexpected relay path or query string"));
+    Connection.accept({
+      transport: Session.accept(socket),
+      url: new URL(address),
+      ...(nextIsHost ? { consume: hub } : { publish: upstream.consume() }),
+    }).catch((error) => failures.push(error));
+    nextIsHost = false;
+  });
+  const room = crypto.randomUUID().replaceAll("-", "");
+  async function client() {
+    const page = await browser.newPage();
+    page.on("console", (msg) => {
+      if (msg.text().includes("demo.test.token"))
+        failures.push(Error("Credential in console"));
+    });
+    page.on("pageerror", (error) => failures.push(error));
+    await page.addInitScript(() => {
+      addEventListener("securitypolicyviolation", () => {
+        throw Error("Blocked by demo content security policy");
+      });
+    });
+    await page.route("**/*", (route) => {
+      if (new URL(route.request().url()).origin === address)
+        return route.continue();
+      failures.push(Error("Unexpected network request"));
+      return route.abort();
+    });
+    await page.goto(address);
+    await page.evaluate(async (room) => {
+      window.live = await import("/live.js");
+      window.events = [];
+      window.ends = [];
+      window.control = new AbortController();
+      document.getElementById("play").onclick = () => {
+        const context = new AudioContext({ sampleRate: 48000 });
+        window.options = {
+          context,
+          room,
+          relay: location.origin,
+          token: "demo.test.token",
+          signal: control.signal,
+          onStatus: (message) => events.push(message),
+          onEnd: (message) => ends.push(message),
+        };
+        void context.resume();
+      };
+    }, room);
+    await page.click("#play");
+    await page.waitForFunction(() => options.context.state === "running");
+    return page;
+  }
+  const host = await client();
+  const guest = await client();
+  const rejected = await host.evaluate(async () => {
+    const cases = [
+      { room: "not-a-room" },
+      { token: '{"kty":"example"}' },
+      { relay: location.origin + "/?token=demo.test.token" },
+      { relay: location.origin + "/anon" },
+      { signal: AbortSignal.abort() },
+    ];
+    return Promise.all(
+      cases.map(async (change) => {
+        try {
+          await live.listen({ ...options, ...change });
+          return false;
+        } catch (error) {
+          return !error.message.includes(options.token);
+        }
+      }),
+    );
+  });
+  assert(rejected.every(Boolean));
+  assert.equal(sockets.clients.size, 0);
+  await host.evaluate(async () => {
+    const { context } = options;
+    const source = context.createChannelMerger(2);
+    for (const [channel, frequency] of [440, 880].entries()) {
+      const tone = context.createOscillator();
+      const gain = context.createGain();
+      tone.frequency.value = frequency;
+      gain.gain.value = 0.2;
+      tone.connect(gain).connect(source, 0, channel);
+      tone.start();
+    }
+    window.stopSending = await live.publish({ ...options, source });
+  });
+  // Resolve the announced path and proxy frames through a fresh route.
+  // Give this a deadline in case the host failed before announcing.
+  async function forward(room) {
+    const { prefix } = await Promise.race([
+      announcements.next(),
+      wait(5000, null, { ref: false }).then(() => {
+        throw Error("Publisher did not announce");
+      }),
+    ]);
+    assert.equal(prefix, "spatial-demo/" + room);
+    const upstreamRequest = hub.request(prefix);
+    const from = await upstreamRequest.broadcast();
+    const route = upstream.route(prefix, { hidden: true });
+    const name = "pcm-s16le-48000-stereo-20ms";
+    const sink = route.broadcast.createTrack(name, {
+      timescale: Time.Timescale.MILLI,
+      maxAge: Clock.Duration.millis(250),
+    });
+    const reader = from
+      .track(name)
+      .subscribe({
+        ranges: [
+          {
+            start: {
+              live: {
+                min: Clock.Duration.ZERO,
+                max: Clock.Duration.millis(250),
+              },
+            },
+          },
+        ],
+      })
+      .ordered();
+    route.announce();
+    let delivered = 0;
+    const forwarding = (async () => {
+      try {
+        for (;;) {
+          const frame = await reader.readFrame();
+          if (!frame) break;
+          assert.equal(frame.payload.byteLength, 3840);
+          sink.writeFrame(frame);
+          delivered++;
+        }
+      } catch (error) {
+        if (!delivered || error instanceof assert.AssertionError)
+          failures.push(error);
+      } finally {
+        reader.close();
+        upstreamRequest.close();
+        route.close();
+      }
+    })();
+
+    return async () => {
+      await forwarding;
+      assert(delivered >= 6);
+    };
+  }
+  const finish = await forward(room);
+  await guest.evaluate(async () => {
+    const { context } = options;
+    const destination = context.createChannelSplitter(2);
+    const silent = context.createGain();
+    silent.gain.value = 0;
+    silent.connect(context.destination);
+    const meters = [0, 1].map((channel) => {
+      const meter = context.createAnalyser();
+      meter.fftSize = 4096;
+      destination.connect(meter, channel).connect(silent);
+      return meter;
+    });
+    window.measure = () =>
+      meters.map((meter) => {
+        const samples = new Float32Array(meter.fftSize);
+        meter.getFloatTimeDomainData(samples);
+        return [440, 880].map((hz) => {
+          let re = 0,
+            im = 0;
+          for (let i = 0; i < samples.length; i++) {
+            const angle = (2 * Math.PI * i * hz) / 48000;
+            re += Math.cos(angle) * samples[i];
+            im += Math.sin(angle) * samples[i];
+          }
+          return (2 * Math.hypot(re, im)) / samples.length;
+        });
+      });
+    window.stopListening = await live.listen({ ...options, destination });
+  });
+  await guest.waitForFunction(
+    () => {
+      const [[left, bleedL], [bleedR, right]] = measure();
+      return left > 0.15 && right > 0.15 && bleedL < 0.015 && bleedR < 0.015;
+    },
+    null,
+    { timeout: 9000 },
+  );
+  assert.equal(sockets.clients.size, 2);
+  for (const page of [host, guest]) {
+    assert.match(await page.evaluate(() => events.at(-1)), /WebSocket/);
+  }
+  await host.evaluate(() => {
+    control.abort();
+    stopSending();
+  });
+  await guest.waitForFunction(() => ends.length === 1, null, { timeout: 5000 });
+  await guest.evaluate(() => stopListening());
+  for (let tries = 0; tries < 50 && sockets.clients.size; tries++)
+    await wait(40);
+  assert.equal(sockets.clients.size, 0);
+  assert.equal(await host.evaluate(() => ends.length), 0);
+  assert.equal(await guest.evaluate(() => ends.length), 1);
+  await finish();
+
+  // Cancelling a listener before the host appears must release the socket
+  // without firing an unexpected-disconnect callback.
+  const aborted = await guest.evaluate(async () => {
+    const cancel = new AbortController();
+    try {
+      await live.listen({
+        ...options,
+        token: "",
+        signal: cancel.signal,
+        destination: options.context.destination,
+        onStatus: (message) => {
+          if (message.includes("Waiting")) setTimeout(() => cancel.abort(), 10);
+        },
+      });
+      return false;
+    } catch (error) {
+      return error.name === "AbortError" && ends.length === 1;
+    }
+  });
+  assert(aborted);
+  for (let tries = 0; tries < 50 && sockets.clients.size; tries++)
+    await wait(40);
+  assert.equal(sockets.clients.size, 0);
+  assert.equal(index, 3);
+  assert.deepEqual(tokenPresent, [true, true, false]);
+  // Run the actual UI on a fresh page over the same loopback relay. This
+  // covers the mode-to-adapter mapping as well as automatic listener exit.
+  announcements.close();
+  announcements = hub.announced();
+  nextIsHost = true;
+  for (const page of [host, guest]) {
+    await page.reload();
+    await page.click("#air");
+    await page.fill("#relay", address);
+  }
+  const uiRoom = await host.inputValue("#room");
+  assert.match(uiRoom, /^[a-f0-9]{32}$/);
+  await guest.click("#receive");
+  await guest.fill("#room", uiRoom);
+  async function connect(page, status) {
+    await page.fill("#token", "demo.test.token");
+    await page.click("#connect");
+    await page.waitForFunction(
+      (value) =>
+        document.querySelector("#status").textContent === value ||
+        document.querySelector("#castError").textContent,
+      status,
+      { timeout: 10000 },
+    );
+    assert.equal(await page.textContent("#castError"), "");
+    assert.equal(await page.textContent("#status"), status);
+    assert.equal(await page.inputValue("#token"), "");
+    assert.equal(page.url(), address + "/");
+  }
+  await connect(host, "Broadcasting");
+  const finishUI = await forward(uiRoom);
+  await connect(guest, "Listening live");
+  assert.equal(await guest.isDisabled("#position"), true);
+  await wait(350);
+  await host.click("#disconnect");
+  await guest.waitForFunction(
+    () => document.querySelector("#status").textContent === "Local session",
+    null,
+    { timeout: 5000 },
+  );
+  assert.equal(await guest.isDisabled("#position"), false);
+  assert.equal(await host.inputValue("#room"), uiRoom);
+  await finishUI();
+  for (let tries = 0; tries < 50 && sockets.clients.size; tries++)
+    await wait(40);
+  assert.equal(sockets.clients.size, 0);
+  assert.deepEqual(tokenPresent, [true, true, false, true, true]);
+  assert.deepEqual(failures, []);
+  console.log(
+    "Local MoQ stereo, live controls, disconnect and abort cleanup passed",
+  );
+} finally {
+  await browser.close();
+  announcements.close();
+  upstream.close();
+  hub.close();
+  for (const socket of sockets.clients) socket.terminate();
+  sockets.close();
+  http.close();
+}

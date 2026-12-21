@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env*
+.wrangler/
+.dev.vars*
+.DS_Store
+*.log
+*.jwk
+*.jwks
+*.jwt
+*.pem
+*.key
+*.p12
+*.pfx
