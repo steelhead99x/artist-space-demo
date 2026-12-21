@@ -1,5 +1,7 @@
 # Artist Space demo
 
+[Play the demo](https://artist-space.dev/) · [Use your own MoQ relay](RELAY.md)
+
 **Night Shift** is an eight-bar dub house loop you can take apart and remix in a browser. The drums, bass, keys and echo are synthesized on your device. Play with headphones to hear the effect of moving a layer from left to right or toward your seat.
 
 ## Run locally

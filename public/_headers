@@ -5,4 +5,4 @@
   Cross-Origin-Resource-Policy: same-origin
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(self), geolocation=()
-  Cache-Control: no-cache
+  Cache-Control: public, no-cache, no-transform
