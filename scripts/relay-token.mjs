@@ -2,7 +2,9 @@
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-export function signingArgs([role, project, room, ...extra]) {
+// Ten minutes unless the operator asks for more. A token is a bearer
+// credential, so the longest lifetime covers one show and no more.
+export function signingArgs([role, project, room, ttl = "10m", ...extra]) {
   if (extra.length || !["publish", "subscribe"].includes(role)) {
     throw Error(
       "Choose publish or subscribe, followed by the project and room ID.",
@@ -17,6 +19,11 @@ export function signingArgs([role, project, room, ...extra]) {
   if (!/^[a-f0-9]{32}$/.test(room ?? "")) {
     throw Error("Copy the 32-character room ID from Live audio.");
   }
+  const minutes = /^([1-9]\d{0,2})m$/.exec(ttl)?.[1];
+  const hours = /^([1-4])h$/.exec(ttl)?.[1];
+  if (!hours && !(minutes && Number(minutes) <= 240)) {
+    throw Error("Choose a lifetime such as 10m or 2h, up to 4h.");
+  }
   return [
     "auth",
     "sign",
@@ -27,7 +34,7 @@ export function signingArgs([role, project, room, ...extra]) {
     `--${role}`,
     `spatial-demo/${room}`,
     "--ttl",
-    "10m",
+    ttl,
   ];
 }
 

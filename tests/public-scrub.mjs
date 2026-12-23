@@ -32,6 +32,7 @@ const assets = [
 const manifests = [
   ".gitignore",
   ".github/workflows/demo.yml",
+  "wrangler.jsonc",
   "LICENSE-MIT",
   "LICENSE-APACHE",
   "THIRD_PARTY.md",
@@ -141,6 +142,7 @@ function scan(dir = "") {
         path === "rind/pkg" ||
         path === "rind/target" ||
         path === "node_modules" ||
+        path === ".wrangler" ||
         (sourceOnly && path === "dist")
       )
         continue;

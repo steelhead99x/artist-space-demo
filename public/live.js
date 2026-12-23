@@ -40,7 +40,7 @@ async function start(options, sending) {
     );
   }
   signal.throwIfAborted();
-  if (!/^[a-f0-9]{32}$/.test(room)) throw new LiveSetupError("Check the room link.");
+  if (!/^[a-f0-9]{32}$/.test(room)) throw new LiveSetupError("Check the listener code.");
   if (context.sampleRate !== 48000 || !context.audioWorklet) {
     throw new LiveSetupError(
       "Live audio needs a 48 kHz AudioWorklet. Open the HTTPS site in a current browser.",
@@ -258,7 +258,7 @@ async function stream(
       onStatus?.("Sharing Rind-encrypted stereo over " + transport + ".");
     } else {
       issue =
-        "No audio found. Check the room link and ask the host to start sharing.";
+        "No audio found. Check the listener code and ask the host to start sharing.";
       onStatus?.("Waiting for the host’s audio…");
       timer = setTimeout(() => ended(issue), 12000);
       // The publisher and listener can arrive at a relay concurrently.
@@ -301,7 +301,7 @@ async function stream(
       let lastFrame = performance.now();
       const checkAudio = () => {
         if (performance.now() - lastFrame >= 8000) {
-          ended("Live audio stopped arriving. Try the room link again.");
+          ended("Live audio stopped arriving. Try the listener code again.");
         } else {
           timer = setTimeout(checkAudio, 2000);
         }

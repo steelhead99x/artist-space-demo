@@ -57,7 +57,19 @@ The live test uses two browser clients and an in-memory loopback relay. The inpu
 
 Run `node tests/public-scrub.mjs --source-only` before installing packages for a source check. The full test command rebuilds the demo and checks the source, static assets, package origins and third-party notices. Review the actual diff and Git history before publishing.
 
-For hosting, serve only `dist/` over HTTPS and apply the headers in `dist/_headers`. Keep signing keys and temporary tokens outside the website, build inputs and repository.
+## Deploy
+
+artist-space.dev is the `artist-space-demo` Cloudflare Worker, configured in `wrangler.jsonc`. Merge to `main`, then deploy that checkout so the site and the repository stay the same.
+
+```sh
+git switch main && git pull --ff-only
+npm ci
+npm run deploy
+```
+
+The command rebuilds, runs the release check and uploads `dist/`. It needs a Cloudflare sign-in with access to the Worker. Run `npm test` first.
+
+For hosting elsewhere, serve only `dist/` over HTTPS and apply the headers in `dist/_headers`. Keep signing keys and temporary tokens outside the website, build inputs and repository.
 
 ## License
 
