@@ -3,6 +3,7 @@
 // falls back to a plain 3,840-byte PCM packet with no size penalty.
 const size = 3840;
 export function pack(buffer) {
+  if (buffer?.byteLength !== size) throw RangeError("Expected a 3840-byte stereo packet");
   const pcm = new DataView(buffer);
   const out = new Uint8Array(size);
   const block = new Uint16Array(32);

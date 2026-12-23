@@ -16,7 +16,7 @@ const types = {
 };
 
 // Load the exact build into memory. Requests never become filesystem paths.
-export function createDemoServer() {
+export function createDemoServer({ testRelay = false } = {}) {
   const dist = new URL("./dist/", import.meta.url);
   if (!lstatSync(new URL("./dist", import.meta.url)).isDirectory())
     throw new Error("Run npm run build first");
@@ -35,11 +35,19 @@ export function createDemoServer() {
       return [line.slice(0, colon).trim(), line.slice(colon + 1).trim()];
     }),
   );
-  // Allow an unencrypted relay only on this computer during development.
+  // Only the isolated test server replaces the pinned origin. The deployed
+  // worker and the ordinary local development server share the same policy.
+  if (testRelay) {
+    for (const name of ["/protection.js", "/index.html"]) {
+      const src = files.get(name).toString();
+      files.set(name, Buffer.from(src.replace("https://cdn.moq.pro/pn8r71xpkedys", "http://127.0.0.1:TEST_PORT/pn8r71xpkedys")));
+    }
+  }
+  if (testRelay)
   headers["Content-Security-Policy"] = headers[
     "Content-Security-Policy"
   ].replace("connect-src ", "connect-src ws://127.0.0.1:* ws://localhost:* ");
-  return createServer((req, res) => {
+  const server = createServer((req, res) => {
     if (!/^(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(req.headers.host))
       return res.writeHead(403, headers).end();
     if (req.method !== "GET" && req.method !== "HEAD")
@@ -55,6 +63,11 @@ export function createDemoServer() {
     });
     res.end(req.method === "HEAD" ? undefined : body);
   });
+  if (testRelay) server.once("listening", () => {
+    for (const name of ["/protection.js", "/index.html"])
+      files.set(name, Buffer.from(files.get(name).toString().replace("TEST_PORT", String(server.address().port))));
+  });
+  return server;
 }
 
 if (

@@ -11,13 +11,17 @@ class Capture extends AudioWorkletProcessor {
   constructor() {
     super();
     this.running = true;
-    this.packet = new DataView(new ArrayBuffer(packetBytes));
+    // Twelve transferable packets in flight and one writable packet.
+    this.pool = Array.from({ length: 13 }, () => new DataView(new ArrayBuffer(packetBytes)));
+    this.packet = this.pool.pop();
     this.offset = 0;
     this.port.onmessage = ({ data }) => {
       if (data) {
         this.media = data;
-        this.pending = 0;
-        data.onmessage = () => this.pending--;
+        data.onmessage = ({ data: buffer }) => {
+          if (buffer?.byteLength === packetBytes && this.pool.length < 12)
+            this.pool.push(new DataView(buffer));
+        };
         return;
       }
       this.media?.close();
@@ -35,12 +39,11 @@ class Capture extends AudioWorkletProcessor {
       this.offset += 4;
       if (this.offset === packetBytes) {
         const { buffer } = this.packet;
-        if (this.pending < 12) {
-          this.pending++;
+        if (this.pool.length) {
           this.media.postMessage({ buffer, end: currentFrame + i + 1 }, [
             buffer,
           ]);
-          this.packet = new DataView(new ArrayBuffer(packetBytes));
+          this.packet = this.pool.pop();
         }
         this.offset = 0;
       }
@@ -54,6 +57,8 @@ class Playout extends AudioWorkletProcessor {
   constructor() {
     super();
     this.queue = [];
+    this.fade = 0;
+    this.tail = new Float32Array(2 * 240);
     this.running = true;
     this.playing = false;
     this.offset = 0;
@@ -75,6 +80,15 @@ class Playout extends AudioWorkletProcessor {
       if (data.byteLength !== packetBytes) return;
       // Drop stale audio after a stall instead of building unbounded delay.
       if (this.queue.length === 12) {
+        // Blend 5 ms of the interrupted stream into the resumed audio.
+        if (this.playing) {
+          for (let i = 0; i < this.tail.length; i++) {
+            const pos = this.offset + i * 2;
+            this.tail[i] = this.queue[Math.floor(pos / packetBytes)]
+              .getInt16(pos % packetBytes, true) / 32768;
+          }
+          this.fade = 240;
+        }
         this.queue.splice(0, 6);
         this.offset = 0;
       }
@@ -94,6 +108,12 @@ class Playout extends AudioWorkletProcessor {
       }
       left[i] = packet.getInt16(this.offset, true) / 32768;
       right[i] = packet.getInt16(this.offset + 2, true) / 32768;
+      if (this.fade) {
+        const j = (240 - this.fade) * 2;
+        const weight = this.fade-- / 240;
+        left[i] += (this.tail[j] - left[i]) * weight;
+        right[i] += (this.tail[j + 1] - right[i]) * weight;
+      }
       this.offset += 4;
       if (this.offset === packetBytes) {
         this.queue.shift();

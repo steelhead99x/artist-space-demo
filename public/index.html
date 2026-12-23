@@ -189,8 +189,8 @@
         <div>
           <h2>Play for someone else</h2>
           <p>
-            Choose <b>Go live</b> to send an encrypted stereo mix over your own
-            MoQ relay. Share the listener code privately. For video, try an
+            Choose <b>Go live</b> to send an encrypted stereo mix over the
+            Hikd relay. Share the listener code privately. For video, try an
             Artist Space room.
           </p>
           <a
@@ -209,10 +209,10 @@
           rel="noopener noreferrer"
           >Source on GitHub <span data-icon="arrow"></span
         ></a>
-        <a href="https://hikd.ai/posts/artist-space-dev/" rel="noreferrer"
+        <a href="https://hikd.ai/posts/artist-space-dev/" target="_blank" rel="noopener noreferrer"
           >Behind the mix</a
         >
-        <a href="https://rind.kixel.ai/" rel="noreferrer">Rind encryption</a>
+        <a href="https://rind.kixel.ai/" target="_blank" rel="noopener noreferrer">Rind encryption</a>
         <a href="https://moq.dev/" target="_blank" rel="noopener noreferrer"
           ><img src="./moq.svg" alt="MoQ" width="82" height="18"
         /></a>
@@ -288,11 +288,11 @@
           ><button id="receive" aria-pressed="false">Listen</button>
         </div>
         <label
-          >MoQ relay URL<input
+          >Hikd relay<input
             id="relay"
             type="url"
             autocomplete="off"
-            placeholder="https://cdn.moq.pro/your-project"
+            readonly value="https://cdn.moq.pro/pn8r71xpkedys"
             spellcheck="false"
         /></label>
         <label id="hostRoom"
@@ -320,7 +320,7 @@
             placeholder="Paste the host’s private code"
         /></label>
         <label
-          >Temporary relay token <small>Optional</small
+          >Temporary relay token <small>Required</small
           ><input
             id="token"
             type="password"
@@ -329,7 +329,7 @@
             spellcheck="false"
         /></label>
         <p>
-          Use a trusted relay. Keep your private JWK on your computer.
+          Ask the host for a temporary Hikd token. Keep private keys off this page.
           <a
             href="https://github.com/steelhead99x/artist-space-demo/blob/main/RELAY.md"
             target="_blank"
@@ -346,7 +346,7 @@
         <div id="shareTip" hidden>
           <button id="copyRoom" class="option">Copy listener code</button>
           <p>
-            Share this code privately with the relay address. Anyone with the
+            Share this code privately with a separate listening token. Anyone with the
             code and relay access can hear this mix. Stopping and restarting
             creates a new code.
           </p>

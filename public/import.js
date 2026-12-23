@@ -1,43 +1,64 @@
-// Trim PCM before decoding. Never allocate a whole song for one loop.
+export class ChannelError extends Error {}
+
+// Skip metadata without buffering it. Produce a bounded WAV containing
+// only the format descriptor and complete PCM frames from the loop.
 async function wave(file, seconds) {
-  const view = new DataView(await file.slice(0, 65536).arrayBuffer());
-  if (
-    view.byteLength < 12 ||
-    view.getUint32(0) !== 0x52494646 ||
-    view.getUint32(8) !== 0x57415645
-  )
-    return;
-  let rate, stride;
-  for (let i = 12; i + 8 <= view.byteLength;) {
-    const name = view.getUint32(i),
-      size = view.getUint32(i + 4, true),
-      start = i + 8;
-    if (start + size > file.size) throw Error();
+  const read = async (start, size) =>
+    new DataView(await file.slice(start, start + size).arrayBuffer());
+  const view = await read(0, 12);
+  if (view.byteLength < 12 || view.getUint32(0) !== 0x52494646 ||
+      view.getUint32(8) !== 0x57415645) return;
+  const end = view.getUint32(4, true) + 8;
+  if (end > file.size) throw Error("Truncated WAV");
+  let fmt, rate, stride;
+  for (let i = 12, chunks = 0; i + 8 <= end; chunks++) {
+    if (chunks >= 1024) throw Error("Too many WAV chunks");
+    const header = await read(i, 8);
+    const name = header.getUint32(0), size = header.getUint32(4, true), start = i + 8;
+    if (start + size > end) throw Error("Truncated WAV chunk");
     if (name === 0x666d7420) {
-      if (size < 16) throw Error();
-      const channels = view.getUint16(start + 2, true);
-      if (channels < 1 || channels > 2) throw RangeError();
-      const type = view.getUint16(start, true);
-      if (![1, 3, 65534].includes(type)) return;
-      rate = view.getUint32(start + 4, true);
-      stride = view.getUint16(start + 12, true);
-      if (
-        !rate ||
-        !stride ||
-        stride !== channels * Math.ceil(view.getUint16(start + 14, true) / 8)
-      )
-        throw Error();
+      if (size < 16 || fmt) throw Error("Invalid WAV format");
+      fmt = await read(start, Math.min(size, 40));
+      const channels = fmt.getUint16(2, true);
+      if (channels < 1 || channels > 2) throw new ChannelError();
+      let type = fmt.getUint16(0, true);
+      if (type === 65534) {
+        if (size < 40 || fmt.getUint16(16, true) < 22 ||
+            fmt.getUint16(16, true) + 18 > size ||
+            fmt.getUint32(28) !== 0x00001000 ||
+            fmt.getUint32(32) !== 0x800000aa ||
+            fmt.getUint32(36) !== 0x00389b71)
+          throw Error("Invalid WAV subformat");
+        type = fmt.getUint32(24, true);
+        if (type !== 1 && type !== 3) throw Error("Unsupported WAV subformat");
+        fmt.setUint16(16, 22, true);
+      } else {
+        if (type !== 1 && type !== 3) return;
+        fmt = new DataView(fmt.buffer, 0, 16);
+      }
+      rate = fmt.getUint32(4, true);
+      stride = fmt.getUint16(12, true);
+      const bits = fmt.getUint16(14, true);
+      if (!rate || rate > 384000 || ![8, 16, 24, 32, 64].includes(bits) ||
+          stride !== channels * bits / 8) throw Error("Invalid WAV format");
     }
-    if (name === 0x64617461 && stride) {
-      const bytes = Math.min(size, Math.ceil(seconds * rate) * stride);
-      const data = await file.slice(0, start + bytes).arrayBuffer();
-      const output = new DataView(data);
-      output.setUint32(4, data.byteLength - 8, true);
-      output.setUint32(i + 4, bytes, true);
-      return data;
+    if (name === 0x64617461 && fmt) {
+      const bytes = Math.min(size - size % stride, Math.ceil(seconds * rate) * stride);
+      if (!bytes) throw Error("Empty WAV");
+      const prefix = new DataView(new ArrayBuffer(28 + fmt.byteLength));
+      prefix.setUint32(0, 0x52494646);
+      prefix.setUint32(4, prefix.byteLength + bytes - 8, true);
+      prefix.setUint32(8, 0x57415645);
+      prefix.setUint32(12, 0x666d7420);
+      prefix.setUint32(16, fmt.byteLength, true);
+      new Uint8Array(prefix.buffer, 20).set(new Uint8Array(fmt.buffer, 0, fmt.byteLength));
+      prefix.setUint32(20 + fmt.byteLength, 0x64617461);
+      prefix.setUint32(24 + fmt.byteLength, bytes, true);
+      return new Blob([prefix, file.slice(start, start + bytes)]).arrayBuffer();
     }
     i = start + size + (size % 2);
   }
+  throw Error("Missing WAV data");
 }
 // MPEG Layer III frames carry their own bitrate, including in VBR files.
 // Stop on a complete frame, allowing for decoder priming and encoder delay.
@@ -76,7 +97,7 @@ async function mp3(file, seconds) {
       return bytes.buffer.slice(0, at);
   }
 }
-let moduleReady;
+const modules = new WeakMap();
 export async function readLoop(ctx, file, seconds, duration, signal, progress) {
   const wav = await wave(file, seconds);
   signal.throwIfAborted();
@@ -95,13 +116,14 @@ export async function readLoop(ctx, file, seconds, duration, signal, progress) {
     }
   }
   // Let the browser demux longer compressed files incrementally.
-  moduleReady ??= ctx.audioWorklet
-    .addModule(new URL("./clip.js", import.meta.url))
-    .catch((e) => {
-      moduleReady = null;
-      throw e;
-    });
-  await moduleReady;
+  if (!modules.has(ctx)) {
+    modules.set(ctx, ctx.audioWorklet.addModule(new URL("./clip.js", import.meta.url))
+      .catch((error) => {
+        modules.delete(ctx);
+        throw error;
+      }));
+  }
+  await modules.get(ctx);
   signal.throwIfAborted();
   const url = URL.createObjectURL(file);
   const player = new Audio();
@@ -121,20 +143,18 @@ export async function readLoop(ctx, file, seconds, duration, signal, progress) {
       player.ontimeupdate = () =>
         progress(Math.ceil(Math.max(0, seconds - player.currentTime)));
       tap.port.onmessage = ({ data }) =>
-        data ? resolve(data) : reject(RangeError());
-      player.onplaying = () => {
-        player.onplaying = null;
-        source.connect(tap).connect(ctx.destination);
-      };
+        data?.length ? resolve(data) : reject(data === null ? new ChannelError() : Error());
+      player.onended = () => tap.port.postMessage("finish");
+      source.connect(tap).connect(ctx.destination);
       player.play().catch(reject);
     });
-    const result = ctx.createBuffer(2, length, ctx.sampleRate);
+    const result = ctx.createBuffer(2, planes[0].length, ctx.sampleRate);
     planes.forEach((data, i) => result.copyToChannel(data, i));
     return result;
   } finally {
     clearTimeout(timer);
     if (cancel) signal.removeEventListener("abort", cancel);
-    player.onerror = player.ontimeupdate = null;
+    player.onerror = player.onended = player.ontimeupdate = null;
     player.pause();
     tap?.port.postMessage(null);
     tap?.port.close();

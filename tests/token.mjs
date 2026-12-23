@@ -9,7 +9,7 @@ import { signingArgs } from "../scripts/relay-token.mjs";
 const script = fileURLToPath(
   new URL("../scripts/relay-token.mjs", import.meta.url),
 );
-const project = "example-project";
+const project = "pn8r71xpkedys";
 const room = "0123456789abcdef0123456789abcdef";
 const roles = ["publish", "subscribe"];
 
@@ -32,6 +32,7 @@ for (const badProject of [
   ".",
   "..",
   "anon",
+  "example-project",
   "-x",
   "a/b",
   "a?b",

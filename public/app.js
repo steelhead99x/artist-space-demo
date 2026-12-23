@@ -1,5 +1,5 @@
-import { relayUrl, parseCode } from "./protection.js";
-import { readLoop } from "./import.js";
+import { requireToken, relayUrl, parseCode } from "./protection.js";
+import { readLoop, ChannelError } from "./import.js";
 let reading;
 import { spatialLayer } from "./spatial.js";
 import { icon } from "./icons.js";
@@ -347,9 +347,9 @@ function waveform() {
       let peak = 0;
       for (let j = 0; j < 100; j++) {
         const n = Math.floor(
-          ((i + j / 100) / 192) * length * context.sampleRate,
+          ((i + j / 100) / 192) * channel.length,
         );
-        peak = Math.max(peak, Math.abs(channel[n % channel.length]));
+        peak = Math.max(peak, Math.abs(channel[n]));
       }
       value += peak;
     }
@@ -526,7 +526,7 @@ $("file").onchange = async () => {
       },
     );
     if (id !== requestId || active !== t || !$("source").open) return;
-    if (clip.numberOfChannels > 2) throw RangeError();
+    if (clip.numberOfChannels > 2) throw new ChannelError();
     if (!clip.length || clip.duration > 120) throw Error();
     const n = Math.round(context.sampleRate * length),
       buf = context.createBuffer(clip.numberOfChannels, n, context.sampleRate);
@@ -545,7 +545,7 @@ $("file").onchange = async () => {
   } catch (error) {
     if (id === requestId)
       $("inputError").textContent =
-        error instanceof RangeError
+        error instanceof ChannelError
           ? "Choose mono or stereo audio."
           : "This file couldn’t be decoded. Try a short stereo WAV or MP3.";
   } finally {
@@ -710,19 +710,9 @@ $("connect").onclick = async () => {
   let url;
   try {
     url = relayUrl(relay);
+    requireToken(token);
   } catch (error) {
     $("castError").textContent = error.message;
-    $("relay").value = "";
-    return;
-  }
-  if (
-    token &&
-    (token.length > 8192 ||
-      /^\/anon(?:\/|$)/.test(url.pathname) ||
-      !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token))
-  ) {
-    $("castError").textContent =
-      "Use a short-lived token. Never enter your private key.";
     return;
   }
   $("code").value = "";
@@ -780,7 +770,7 @@ $("connect").onclick = async () => {
   } catch (error) {
     if (session === s)
       disconnect(
-        /^(Rind couldn’t|Couldn’t verify this broadcast)/.test(error.message)
+        error?.name === "LiveSetupError"
           ? error.message
           : "Couldn’t start live audio. Check the relay, listener code and temporary token. On iPad the relay must support WebSocket.",
       );

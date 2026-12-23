@@ -1,7 +1,7 @@
 // The relay runs only on the loopback interface. This exercises actual MoQ
 // sessions, WebSocket fallback, the audio render thread and stereo samples.
 import assert from "node:assert/strict";
-import { trackName, overhead } from "../public/protection.js";
+import { trackName, overhead, relayUrl, hikdRelay, requireToken } from "../public/protection.js";
 import { createDemoServer } from "../serve.mjs";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
@@ -10,7 +10,10 @@ import { Session, selectSubprotocol } from "@moq/qmux";
 import { chromium, webkit } from "playwright";
 import { WebSocketServer } from "ws";
 
-const http = createDemoServer();
+assert.equal(relayUrl(hikdRelay).href,"https://cdn.moq.pro/pn8r71xpkedys");
+for (const invalid of ["https://cdn.moq.pro/anon","https://cdn.moq.pro",hikdRelay+"?jwt=bad", "https://relay.invalid/pn8r71xpkedys"]) assert.throws(()=>relayUrl(invalid));
+assert.throws(()=>requireToken(""));
+const http = createDemoServer({testRelay:true});
 const sockets = new WebSocketServer({
   server: http,
   handleProtocols: (offered) =>
@@ -64,11 +67,11 @@ try {
       if (Buffer.from(message).includes("demo.test.token"))
         tokenPresent[peer] = true;
     });
-    if (req.url !== "/")
+    if (req.url !== "/pn8r71xpkedys")
       failures.push(Error("Unexpected relay path or query string"));
     Connection.accept({
       transport: Session.accept(socket),
-      url: new URL(address),
+      url: new URL(address + "/pn8r71xpkedys"),
       ...(nextIsHost ? { consume: hub } : { publish: upstream.consume() }),
     }).catch((error) => failures.push(error));
     nextIsHost = false;
@@ -103,7 +106,7 @@ try {
         window.options = {
           context,
           room,
-          relay: location.origin,
+          relay: location.origin + "/pn8r71xpkedys",
           token: "demo.test.token",
           signal: control.signal,
           onStatus: (message) => events.push(message),
@@ -321,7 +324,6 @@ try {
     try {
       await live.listen({
         ...options,
-        token: "",
         signal: cancel.signal,
         destination: options.context.destination,
         onStatus: (message) => {
@@ -338,7 +340,7 @@ try {
     await wait(40);
   assert.equal(sockets.clients.size, 0);
   assert.equal(index, 3);
-  assert.deepEqual(tokenPresent, [true, true, false]);
+  assert.deepEqual(tokenPresent, [true, true, true]);
   // Run the actual UI on a fresh page over the same loopback relay. This
   // covers the mode-to-adapter mapping as well as automatic listener exit.
   announcements.close();
@@ -347,7 +349,8 @@ try {
   for (const page of [host, guest]) {
     await page.reload();
     await page.click("#air");
-    await page.fill("#relay", address);
+    assert.equal(await page.inputValue("#relay"), address + "/pn8r71xpkedys");
+    assert(await page.locator("#relay").evaluate(el => el.readOnly));
   }
   const uiRoom = await host.inputValue("#room");
   assert.match(uiRoom, /^[a-f0-9]{32}$/);
@@ -381,11 +384,8 @@ try {
   const listenerCode = await host.evaluate(() => window.copied);
   assert(listenerCode.startsWith("as1." + uiRoom + "."));
   await guest.fill("#code", listenerCode);
-  await guest.fill("#relay", address + "/" + listenerCode);
   await guest.click("#connect");
-  assert.match(await guest.textContent("#castError"), /out of the relay/);
-  assert.equal(await guest.inputValue("#relay"), "");
-  await guest.fill("#relay", address);
+  assert.match(await guest.textContent("#castError"), /temporary Hikd token/);
   const finishUI = await forward(uiRoom);
   await connect(guest, "Listening live");
   assert.equal(await guest.inputValue("#code"), "");
@@ -405,7 +405,7 @@ try {
   for (let tries = 0; tries < 50 && sockets.clients.size; tries++)
     await wait(40);
   assert.equal(sockets.clients.size, 0);
-  assert.deepEqual(tokenPresent, [true, true, false, true, true]);
+  assert.deepEqual(tokenPresent, [true, true, true, true, true]);
 
   // A relay can close a healthy session when a grant expires. The app
   // cannot determine the cause, so give role-specific recovery advice.
@@ -447,7 +447,7 @@ try {
   const blocked = await browser.newPage();
   await blocked.goto(address);
   await blocked.click("#air");
-  await blocked.fill("#relay", address);
+  await blocked.fill("#token","demo.test.token");
   await blocked.click("#connect");
   await blocked.waitForFunction(
     () =>

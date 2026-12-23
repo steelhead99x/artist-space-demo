@@ -8,7 +8,7 @@
   "scripts": {
     "build": "bash rind/build.sh && node build.mjs",
     "start": "node serve.mjs",
-    "test": "npm run build && node tests/public-scrub.mjs && node tests/music.mjs && node tests/token.mjs && node tests/live.mjs && node tests/interface.mjs"
+    "test": "npm run build && node tests/public-scrub.mjs && node tests/music.mjs && node tests/import.mjs && node tests/token.mjs && node tests/live.mjs && node tests/interface.mjs"
   },
   "dependencies": {
     "@moq/net": "0.22.1"

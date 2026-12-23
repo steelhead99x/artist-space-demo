@@ -10,9 +10,9 @@ export function signingArgs([role, project, room, ...extra]) {
   }
   if (
     !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(project ?? "") ||
-    project === "anon"
+    project !== "pn8r71xpkedys"
   ) {
-    throw Error("Use the project path segment from your relay URL.");
+    throw Error("Use the Artist Space Hikd project.");
   }
   if (!/^[a-f0-9]{32}$/.test(room ?? "")) {
     throw Error("Copy the 32-character room ID from Live audio.");
