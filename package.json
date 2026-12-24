@@ -8,6 +8,7 @@
   "scripts": {
     "build": "bash rind/build.sh && node build.mjs",
     "start": "node serve.mjs",
+    "check:live": "node scripts/check-live.mjs",
     "deploy": "npm run build && node tests/public-scrub.mjs && npx --yes wrangler@4.177.0 deploy",
     "test": "npm run build && node tests/public-scrub.mjs && node tests/music.mjs && node tests/import.mjs && node tests/token.mjs && node tests/live.mjs && node tests/interface.mjs"
   },

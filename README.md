@@ -69,6 +69,8 @@ npm run deploy
 
 The command rebuilds, runs the release check and uploads `dist/`. It needs a Cloudflare sign-in with access to the Worker. Run `npm test` first.
 
+After deploying, `npm run check:live` compares the site with your build. The `Live site` workflow runs the same check against `main` once a day and fails if they differ.
+
 For hosting elsewhere, serve only `dist/` over HTTPS and apply the headers in `dist/_headers`. Keep signing keys and temporary tokens outside the website, build inputs and repository.
 
 ## License
