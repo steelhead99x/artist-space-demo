@@ -9,7 +9,7 @@ import { signingArgs } from "../scripts/relay-token.mjs";
 const script = fileURLToPath(
   new URL("../scripts/relay-token.mjs", import.meta.url),
 );
-const project = "example-project";
+const project = "pn8r71xpkedys";
 const room = "0123456789abcdef0123456789abcdef";
 const roles = ["publish", "subscribe"];
 
@@ -27,11 +27,18 @@ for (const role of roles) {
     "10m",
   ]);
 }
+for (const ttl of ["1m", "90m", "240m", "1h", "4h"]) {
+  assert.equal(signingArgs(["publish", project, room, ttl]).at(-1), ttl);
+}
+for (const ttl of ["", "0m", "241m", "5h", "1d", "10", "--unbounded"]) {
+  assert.throws(() => signingArgs(["publish", project, room, ttl]));
+}
 for (const badProject of [
   "",
   ".",
   "..",
   "anon",
+  "example-project",
   "-x",
   "a/b",
   "a?b",
@@ -51,7 +58,7 @@ for (const badRoom of [
   assert.throws(() => signingArgs(["subscribe", project, badRoom]));
 }
 assert.throws(() => signingArgs(["both", project, room]));
-assert.throws(() => signingArgs(["publish", project, room, "--unbounded"]));
+assert.throws(() => signingArgs(["publish", project, room, "1h", "extra"]));
 
 const missing = spawnSync(
   process.execPath,

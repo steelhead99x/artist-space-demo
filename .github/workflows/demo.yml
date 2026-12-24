@@ -1,0 +1,26 @@
+name: Demo
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: node tests/public-scrub.mjs --source-only
+      - run: npm ci
+      - run: cargo install --locked wasm-bindgen-cli --version 0.2.130
+        working-directory: rind
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm test
+      - run: WEBKIT=1 node tests/live.mjs && WEBKIT=1 node tests/interface.mjs

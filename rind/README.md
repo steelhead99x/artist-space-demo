@@ -2,8 +2,9 @@
 
 This adapter builds [Rind](https://rind.kixel.ai/) for the browser.
 The host creates two independent random values. One is a listening key
-shared with guests. The other is the signing seed, which stays with the
-host. Guests need the host’s public verification key along with the
+shared with guests. The other is the signing seed, generated inside WebAssembly and cleared as soon as the
+host’s signing key is initialized. Each broadcast reuses one signing key and
+one cipher. Closing the broadcast releases both. Guests need the host’s public verification key along with the
 listening key. Treat the invitation as private. Anyone who gets a copy
 can listen.
 

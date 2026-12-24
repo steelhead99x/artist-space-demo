@@ -4,12 +4,19 @@ class LoopTap extends AudioWorkletProcessor {
     super();
     this.planes = [new Float32Array(length), new Float32Array(length)];
     this.at = 0;
-    this.port.onmessage = () => (this.closed = true);
+    this.port.onmessage = ({ data }) => {
+      if (data === "finish" && !this.closed) {
+        const planes = this.at ? this.planes.map((p) => p.subarray(0, this.at)) : [];
+        this.port.postMessage(planes, planes.map((p) => p.buffer));
+      }
+      this.closed = true;
+    };
   }
   process([channels]) {
     if (this.closed) return false;
     if (!channels.length) return true;
     if (channels.length > 2) {
+      this.closed = true;
       this.port.postMessage(null);
       return false;
     }
@@ -22,6 +29,7 @@ class LoopTap extends AudioWorkletProcessor {
       );
     this.at += count;
     if (count === remaining) {
+      this.closed = true;
       this.port.postMessage(
         this.planes,
         this.planes.map((p) => p.buffer),

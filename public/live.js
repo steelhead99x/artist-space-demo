@@ -1,7 +1,7 @@
 import { pack, unpack } from "./packet.js";
 import { Clock, Connection, Origin, Path, Time } from "@moq/net";
 
-import { relayUrl, parseCode, protect, trackName } from "./protection.js";
+import { requireToken, relayUrl, parseCode, protect, trackName } from "./protection.js";
 const modules = new WeakMap();
 
 function loadProcessors(context) {
@@ -26,35 +26,31 @@ export function listen(options) {
   return start(options, false);
 }
 
+// Only display diagnostics written here. Network exceptions can include credentials.
+class LiveSetupError extends Error {
+  name = "LiveSetupError";
+}
+
 async function start(options, sending) {
   const { context, source, destination, relay, room, signal, onStatus, onEnd } =
     options;
   if (!Promise.withResolvers || !AbortSignal.any || !signal?.throwIfAborted) {
-    throw Error(
+    throw new LiveSetupError(
       "This browser lacks the live relay APIs. Update your browser or iPadOS, then reopen the demo.",
     );
   }
   signal.throwIfAborted();
-  if (!/^[a-f0-9]{32}$/.test(room)) throw Error("Check the room link.");
+  if (!/^[a-f0-9]{32}$/.test(room)) throw new LiveSetupError("Check the listener code.");
   if (context.sampleRate !== 48000 || !context.audioWorklet) {
-    throw Error(
+    throw new LiveSetupError(
       "Live audio needs a 48 kHz AudioWorklet. Open the HTTPS site in a current browser.",
     );
   }
   if (!sending && parseCode(options.code).room !== room)
-    throw Error("Check the listener code.");
+    throw new LiveSetupError("Check the listener code.");
   const url = relayUrl(relay);
   const token = (options.token ?? "").trim();
-  if (
-    token &&
-    (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token) ||
-      token.length > 8192 ||
-      /^\/anon(?:\/|$)/.test(url.pathname))
-  ) {
-    throw Error(
-      "Use a temporary access token and your project relay. Never enter a signing key.",
-    );
-  }
+  requireToken(token);
   // Send the worklet's media directly to a dedicated worker. The page
   // handles control messages only, even when dragging or importing files.
   onStatus?.("Preparing stereo audio…");
@@ -89,7 +85,7 @@ async function start(options, sending) {
       if (stopped) return;
       stop();
       if (ready) onEnd?.(reason);
-      else reject(signal.aborted ? signal.reason : Error(reason));
+      else reject(signal.aborted ? signal.reason : new LiveSetupError(reason));
     }
     const abort = () => (ready ? stop() : finish("Cancelled"));
     signal.addEventListener("abort", abort, { once: true });
@@ -161,6 +157,7 @@ async function stream(
   signal,
 ) {
   const url = relayUrl(address);
+  requireToken(token);
   const path = Path.from("spatial-demo", room);
   const onStatus = (status) => self.postMessage({ status });
   const onEnd = (end) => self.postMessage({ end });
@@ -188,6 +185,7 @@ async function stream(
 
   function ended(reason) {
     if (stopped) return;
+    if (!ready) issue = reason;
     stop();
     if (ready) {
       onStatus?.(reason);
@@ -215,7 +213,7 @@ async function stream(
       signal,
       // Older Lite versions can put credentials in the URL. Require a
       // SETUP token with no URL fallback and no automatic GOAWAY redial.
-      ...(token && { tokens: [token], versions: ["moq-lite-07"] }),
+      tokens: [token], versions: ["moq-lite-07"],
       timeout: Clock.Duration.secs(12),
       webtransport: { enabled: url.protocol === "https:" },
       ...(sending ? { publish: origin.consume() } : { consume: origin }),
@@ -244,7 +242,6 @@ async function stream(
       const wanted = track.demand().wanted;
       port.onmessage = ({ data: { buffer, end } }) => {
         if (stopped) return;
-        port.postMessage(1);
         try {
           if (!wanted.peek()) return;
           track.writeFrame({
@@ -253,13 +250,15 @@ async function stream(
           });
         } catch {
           ended("The stream stopped. Reconnect to resume.");
+        } finally {
+          if (!stopped) port.postMessage(buffer, [buffer]);
         }
       };
       route.announce();
       onStatus?.("Sharing Rind-encrypted stereo over " + transport + ".");
     } else {
       issue =
-        "No audio found. Check the room link and ask the host to start sharing.";
+        "No audio found. Check the listener code and ask the host to start sharing.";
       onStatus?.("Waiting for the host’s audio…");
       timer = setTimeout(() => ended(issue), 12000);
       // The publisher and listener can arrive at a relay concurrently.
@@ -302,7 +301,7 @@ async function stream(
       let lastFrame = performance.now();
       const checkAudio = () => {
         if (performance.now() - lastFrame >= 8000) {
-          ended("Live audio stopped arriving. Try the room link again.");
+          ended("Live audio stopped arriving. Try the listener code again.");
         } else {
           timer = setTimeout(checkAudio, 2000);
         }
@@ -310,14 +309,15 @@ async function stream(
       timer = setTimeout(checkAudio, 2000);
       const deliver = ({ payload }) => {
         const clear = cipher.open(payload);
-        if (!clear) return;
+        if (!clear) return false;
         const buffer = unpack(clear);
         lastFrame = performance.now();
         port.postMessage(buffer, [buffer]);
+        return true;
       };
       issue =
         "Couldn’t verify this broadcast. Ask the host for the latest listener code.";
-      deliver(first);
+      if (!deliver(first)) throw Error(issue);
       onStatus?.("Receiving Rind-encrypted stereo over " + transport + ".");
       const play = async () => {
         while (!stopped) {

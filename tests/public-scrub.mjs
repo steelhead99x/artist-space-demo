@@ -31,6 +31,8 @@ const assets = [
 ];
 const manifests = [
   ".gitignore",
+  ".github/workflows/demo.yml",
+  "wrangler.jsonc",
   "LICENSE-MIT",
   "LICENSE-APACHE",
   "THIRD_PARTY.md",
@@ -55,11 +57,11 @@ const manifests = [
 const reviewed = new Map([
   [
     "dist/rind.js",
-    "a2776bcf9d3dfb7307ce8f6d50102e6fc2bd3f1ee112bc48e4baa78304f0646d",
+    "8118f47c29a55653b3595430f48e1776b5661b53a2cc8e8b0c530a50d3061b44",
   ],
   [
     "dist/rind_bg.wasm",
-    "a3474bc3bd89653aebcd4e53c1da3f0da8951f3b11288c35e34fc0708c974e32",
+    "c2f55606e393036478dc31c3d427d0c4cda3341023b9d5f3aa41c505de827b88",
   ],
   [
     "dist/rind-notices.txt",
@@ -74,12 +76,13 @@ const allowed = new Set([
   "CONTRIBUTING.md",
   "public/packet.js",
   "tests/music.mjs",
+  "tests/import.mjs",
   "tests/token.mjs",
   "tests/live.mjs",
   "tests/interface.mjs",
   ...assets.flatMap((name) => ["public/" + name, "dist/" + name]),
 ]);
-// Includes the SVG namespace and a placeholder. The relay is supplied at runtime.
+// Only the pinned Hikd relay and reviewed public links are permitted.
 const publicLinks = new Set([
   "http://www.w3.org/2000/svg",
   "http://www.w3.org/1999/xlink",
@@ -94,7 +97,9 @@ const publicLinks = new Set([
   "https://moq.dev/",
   "https://rind.kixel.ai/",
   "https://hikd.ai/posts/artist-space-dev/",
-  "https://cdn.moq.pro/your-project",
+  "https://cdn.moq.pro/pn8r71xpkedys",
+  "https://cdn.moq.pro",
+  "wss://cdn.moq.pro;",
 ]);
 const checks = [
   ["private key", /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/],
@@ -137,11 +142,12 @@ function scan(dir = "") {
         path === "rind/pkg" ||
         path === "rind/target" ||
         path === "node_modules" ||
+        path === ".wrangler" ||
         (sourceOnly && path === "dist")
       )
         continue;
       if (
-        ["public", "scripts", "tests", "dist", "rind", "rind/src"].includes(
+        [".github", ".github/workflows", "public", "scripts", "tests", "dist", "rind", "rind/src"].includes(
           path,
         )
       ) {
