@@ -1,0 +1,27 @@
+# Fails when artist-space.dev no longer matches main, for example after a
+# deploy from uncommitted files or a merge that was never deployed.
+name: Live site
+on:
+  schedule:
+    - cron: "17 15 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  match:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: cargo install --locked wasm-bindgen-cli --version 0.2.130
+        working-directory: rind
+      - run: npm run build
+      - run: npm run check:live

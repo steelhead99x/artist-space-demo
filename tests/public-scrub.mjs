@@ -33,6 +33,8 @@ const manifests = [
   ".gitignore",
   ".github/workflows/demo.yml",
   "wrangler.jsonc",
+  "scripts/check-live.mjs",
+  ".github/workflows/live.yml",
   "LICENSE-MIT",
   "LICENSE-APACHE",
   "THIRD_PARTY.md",
