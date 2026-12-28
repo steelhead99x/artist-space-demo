@@ -1,7 +1,7 @@
 // The relay runs only on the loopback interface. This exercises actual MoQ
 // sessions, WebSocket fallback, the audio render thread and stereo samples.
 import assert from "node:assert/strict";
-import { trackName, overhead, relayUrl, hikdRelay, requireToken } from "../public/protection.js";
+import { trackName, overhead, relayUrl, moqProRelay, hikdRelay, requireToken } from "../public/protection.js";
 import { createDemoServer } from "../serve.mjs";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
@@ -10,8 +10,9 @@ import { Session, selectSubprotocol } from "@moq/qmux";
 import { chromium, webkit } from "playwright";
 import { WebSocketServer } from "ws";
 
-assert.equal(relayUrl(hikdRelay).href,"https://cdn.moq.pro/pn8r71xpkedys");
-for (const invalid of ["https://cdn.moq.pro/anon","https://cdn.moq.pro",hikdRelay+"?jwt=bad", "https://relay.invalid/pn8r71xpkedys"]) assert.throws(()=>relayUrl(invalid));
+assert.equal(hikdRelay, moqProRelay);
+assert.equal(relayUrl(moqProRelay).href,"https://cdn.moq.pro/pn8r71xpkedys");
+for (const invalid of ["https://cdn.moq.pro/anon","https://cdn.moq.pro",moqProRelay+"?jwt=bad", "https://relay.invalid/pn8r71xpkedys"]) assert.throws(()=>relayUrl(invalid));
 assert.throws(()=>requireToken(""));
 const http = createDemoServer({testRelay:true});
 const sockets = new WebSocketServer({
@@ -385,7 +386,7 @@ try {
   assert(listenerCode.startsWith("as1." + uiRoom + "."));
   await guest.fill("#code", listenerCode);
   await guest.click("#connect");
-  assert.match(await guest.textContent("#castError"), /temporary Hikd token/);
+  assert.match(await guest.textContent("#castError"), /temporary moq\.pro token/);
   const finishUI = await forward(uiRoom);
   await connect(guest, "Listening live");
   assert.equal(await guest.inputValue("#code"), "");

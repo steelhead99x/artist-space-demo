@@ -80,13 +80,15 @@ export async function protect(room, sending, code) {
   };
 }
 
-export const hikdRelay = "https://cdn.moq.pro/pn8r71xpkedys";
+export const moqProRelay = "https://cdn.moq.pro/pn8r71xpkedys";
+// Existing embeds can keep importing the original name.
+export { moqProRelay as hikdRelay };
 export function relayUrl(relay) {
-  if (relay !== hikdRelay) throw Error("Use the Artist Space Hikd relay.");
-  return new URL(hikdRelay);
+  if (relay !== moqProRelay) throw Error("Use the Artist Space moq.pro relay.");
+  return new URL(moqProRelay);
 }
 
 export function requireToken(token) {
   if (typeof token !== "string" || token.length > 8192 || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token))
-    throw Error("Enter a temporary Hikd token for this room. Never enter a private key.");
+    throw Error("Enter a temporary moq.pro token for this room. Never enter a private key.");
 }

@@ -1,6 +1,6 @@
-# Use the Artist Space Hikd project
+# Use the Artist Space moq.pro project
 
-The mixer works offline once loaded. Live audio sends your mix, including any active input, to the relay. Rind encrypts and signs the mix in the browser. The relay sees room IDs and traffic patterns. Live connections require a temporary Hikd grant.
+The mixer works offline once loaded. Live audio sends your mix, including any active input, to the relay. Rind encrypts and signs the mix in the browser. The relay sees room IDs and traffic patterns. Live connections require a temporary moq.pro token.
 
 ## Prepare a room
 

@@ -1,16 +1,22 @@
 # Artist Space · Night Shift
 
-[**Play Night Shift**](https://artist-space.dev/) · [Set up a MoQ relay](RELAY.md) · [Behind the mix](https://hikd.ai/posts/artist-space-dev/) · [Artist Space rooms](https://beta.artist-space.com/community)
+[**Play Night Shift**](https://artist-space.dev/) · [Use the moq.pro relay](RELAY.md) · [Behind the mix](https://hikd.ai/posts/artist-space-dev/) · [Artist Space rooms](https://beta.artist-space.com/community)
 
 Night Shift is an open-source spatial audio mixer that runs in your browser. Put on headphones, press **Play mix** and drag the drums from left to right. Then leave the drums in place and move your seat.
 
 [![Artist Space’s Night Shift mixer with drums, bass, keys and echo arranged around the listener](public/night-shift.jpg)](https://artist-space.dev/)
 
+## Try it with your band
+
+1. Put on headphones and press **Play mix**. Each band member can try the controls on their own device.
+2. Choose a layer and load a recording. Drag the instruments apart, then move the listener to hear the mix from a different seat.
+3. For a live stereo broadcast, ask your host for a temporary [moq.pro relay token](RELAY.md). For a rehearsal where everyone plays and talks, use [Artist Space rooms](https://beta.artist-space.com/community).
+
 Your browser synthesizes all four parts of an eight-bar dub house loop at 108 BPM. You can remix it without an account or a relay.
 
 - **Hear the room.** Solo **Drums**, choose **High** under Depth and pull the drums closer. Switch spatial audio off to compare.
 - **Bring your own sound.** Select a layer to replace it with a clip, microphone or USB instrument. Your audio stays on your device until you start a broadcast.
-- **Go live.** Send an encrypted stereo mix through the [Hikd MoQ relay](RELAY.md). Share the listener code privately. For live video, visit [Artist Space rooms](https://beta.artist-space.com/community).
+- **Go live.** Send an encrypted stereo mix through the [moq.pro relay](RELAY.md). Share the listener code privately. For live video, visit [Artist Space rooms](https://beta.artist-space.com/community).
 
 ## Run locally
 
@@ -32,13 +38,13 @@ Open [the local demo](http://127.0.0.1:4179/) and press **Play mix**. The server
 
 ## Send a stereo mix over MoQ
 
-Local playback needs no relay or account. To broadcast, use a temporary Hikd token. Hosts can follow the [MoQ Pro setup guide](RELAY.md). Keep the signing key on your computer. Paste only temporary tokens into the demo.
+Local playback needs no relay or account. To broadcast, use a temporary moq.pro token. Hosts can follow the [moq.pro setup guide](RELAY.md). Keep the signing key on your computer. Paste only temporary tokens into the demo.
 
 1. Open **Go live → Broadcast**, supply a publish token. Review the active inputs and choose **Start broadcast**.
 2. Choose **Copy listener code**. Send the code privately with a separate subscribe token. On the other device, choose **Go live → Listen** and paste those values. Listening pauses the local mixer.
 3. On the host, the layer controls affect the stream. Monitor mute and volume only change local playback. To finish, open **On air → Stop broadcast**.
 
-Rind encrypts and signs the mix, including any active microphone or USB input, in the host’s browser. Listeners check the signature before decrypting. The MoQ relay can see the room ID, size and timing of packets. The listener code carries the listening key and the host’s public verification key. Anyone with the code and relay access can listen or record, so share it through a trusted channel. A restart generates new keys. Previous codes can still open captured packets from their original broadcast. Protect the code as you would a password.
+Rind encrypts and signs the mix, including any active microphone or USB input, in the host’s browser. Listeners check the signature before decrypting. The moq.pro relay can see the room ID, size and timing of packets. The listener code carries the listening key and the host’s public verification key. Anyone with the code and relay access can listen or record, so share it through a trusted channel. A restart generates new keys. Previous codes can still open captured packets from their original broadcast. Protect the code as you would a password.
 
 Both devices need the updated demo with WebAssembly enabled. There’s no fallback to unencrypted audio. Local playback still works without Rind. For live video, use [the full Artist Space rooms](https://beta.artist-space.com/community).
 

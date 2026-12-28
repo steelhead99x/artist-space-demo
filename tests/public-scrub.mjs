@@ -84,7 +84,7 @@ const allowed = new Set([
   "tests/interface.mjs",
   ...assets.flatMap((name) => ["public/" + name, "dist/" + name]),
 ]);
-// Only the pinned Hikd relay and reviewed public links are permitted.
+// Only the pinned moq.pro relay and reviewed public links are permitted.
 const publicLinks = new Set([
   "http://www.w3.org/2000/svg",
   "http://www.w3.org/1999/xlink",
